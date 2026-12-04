@@ -208,7 +208,7 @@ Mismo LRU y mismas etiquetas: solo cambian las cifras, que se medirán y ajustar
 | Fase | Contenido | Hecho cuando… |
 |---|---|---|
 | 1 | Análisis + este plan | documento revisado (**este**) |
-| 2 | Capa `platform/wiiu`, `Makefile.wiiu`, toolchain | el `.rpx` compila y arranca: log a SD, entrada y bucle a 60 Hz — **código escrito; revisión de sintaxis para PowerPC sin errores; falta compilar con devkitPPC (GitHub Actions) y probar en la consola** |
+| 2 | Capa `platform/wiiu`, `Makefile.wiiu`, toolchain | el `.rpx` compila y arranca: log a SD, entrada y bucle a 60 Hz — **compilado con devkitPPC 16.2.0 + WUT en GitHub Actions, sin advertencias (`-Werror`); `.rpx` y `.wuhb` generados; falta probarlo en la consola** |
 | 3 | Memoria, `game:` en SD, endianness en el pipeline | los assets `--target wiiu` se abren y validan (cabeceras, TOC) |
 | 4 | Entrada y cámara | registro de estados de botones/sticks correcto; cámara con stick |
 | 5 | Backend GX2 (inmediato + texturas + niebla) | cielo, menú y pantalla de carga visibles |
@@ -223,10 +223,9 @@ bloqueo, sin implementaciones vacías presentadas como hechas.
 
 ## 6. Bloqueos y riesgos conocidos
 
-- **Toolchain en este entorno:** sin devkitPro instalado y con sus servidores bloqueados.
-  Opciones: compilar devkitPPC + WUT desde los repositorios de GitHub (horas en esta
-  máquina de 2 núcleos, sin garantía) o compilar en el PC del usuario con devkitPro
-  instalado. Sin compilador no se puede verificar nada en Wii U.
+- **Toolchain:** resuelto. Cada push a `wiiu-port` compila en GitHub Actions con la imagen
+  oficial `devkitpro/devkitppc` (`.github/workflows/wiiu.yml`); el `.wuhb` queda como
+  artefacto de la ejecución.
 - **Pruebas:** necesitan los assets convertidos de la copia del usuario (no se pueden
   obtener aquí) y la consola o un emulador (Cemu).
 - **Volumen de trabajo:** el renderizador GX2, el skinning, el audio AX y el endianness
