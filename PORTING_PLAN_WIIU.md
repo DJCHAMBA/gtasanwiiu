@@ -208,7 +208,7 @@ Mismo LRU y mismas etiquetas: solo cambian las cifras, que se medirán y ajustar
 | Fase | Contenido | Hecho cuando… |
 |---|---|---|
 | 1 | Análisis + este plan | documento revisado (**este**) |
-| 2 | Capa `platform/wiiu`, `Makefile.wiiu`, toolchain | el `.rpx` compila y arranca: log a SD, entrada y bucle a 60 Hz |
+| 2 | Capa `platform/wiiu`, `Makefile.wiiu`, toolchain | el `.rpx` compila y arranca: log a SD, entrada y bucle a 60 Hz — **código escrito; revisión de sintaxis para PowerPC sin errores; falta compilar con devkitPPC (GitHub Actions) y probar en la consola** |
 | 3 | Memoria, `game:` en SD, endianness en el pipeline | los assets `--target wiiu` se abren y validan (cabeceras, TOC) |
 | 4 | Entrada y cámara | registro de estados de botones/sticks correcto; cámara con stick |
 | 5 | Backend GX2 (inmediato + texturas + niebla) | cielo, menú y pantalla de carga visibles |
@@ -240,3 +240,12 @@ bloqueo, sin implementaciones vacías presentadas como hechas.
 | Fase | Archivo | Cambio |
 |---|---|---|
 | 1 | `PORTING_PLAN_WIIU.md` | nuevo: este plan |
+| 2 | `Makefile.wiiu` | nuevo: compilación Wii U (WUT) → `gtasads_wiiu.rpx/.wuhb`, `WERROR=1` |
+| 2 | `.github/workflows/wiiu.yml` | nuevo: compila con la imagen oficial `devkitpro/devkitppc` y guarda el `.wuhb` |
+| 2 | `src/platform/wiiu/include/nds/ndstypes.h` | nuevo: tipos y bits de teclas de libnds para Wii U (mismos valores) |
+| 2 | `src/platform/wiiu/wiiu_input.cpp` | nuevo: `input::` con GamePad (VPAD) + Pro Controller (KPAD), flancos propios, zona muerta, táctil → 256x192 |
+| 2 | `src/platform/wiiu/wiiu_timing.cpp` | nuevo: `timing::` con el reloj del sistema, ritmo de 60 Hz |
+| 2 | `src/platform/wiiu/wiiu_fs.cpp` | nuevo: dispositivo `game:` (devoptab) → `sd:/wiiu/apps/gtasads/`, sonda de archivos |
+| 2 | `src/platform/wiiu/wiiu_log.cpp`, `wiiu_platform.h` | nuevo: registro en la SD + OSReport |
+| 2 | `src/platform/wiiu/wiiu_phase2_main.cpp` | nuevo: programa de prueba de la fase 2 (texto en TV y GamePad) |
+| 2 | `src/platform/input.h/.cpp`, `timing.h` | sticks analógicos, `input::init`, `timing::waitNextFrame` (solo Wii U) |

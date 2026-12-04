@@ -1,0 +1,49 @@
+# Wii U build of the port (PORTING_PLAN_WIIU.md). Uses the official devkitPro
+# image (devkitPPC + WUT) and fails on any compiler warning. The .wuhb/.rpx
+# are kept as a downloadable artifact of the run.
+name: Wii U
+
+on:
+  push:
+    branches: [wiiu-port]
+    paths:
+      - "src/**"
+      - "Makefile.wiiu"
+      - ".github/workflows/wiiu.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitppc:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wii U toolchain (wut, wut-tools)
+        run: |
+          if [ ! -f "$DEVKITPRO/wut/share/wut_rules" ]; then
+            dkp-pacman -Sy --noconfirm --needed wiiu-dev
+          fi
+          "$DEVKITPPC/bin/powerpc-eabi-gcc" --version | head -1
+          ls "$DEVKITPRO/wut/share/wut_rules"
+
+      - name: Build (warnings are errors)
+        shell: bash
+        run: |
+          set -o pipefail
+          make -f Makefile.wiiu WERROR=1 -j"$(nproc)" 2>&1 | tee build_wiiu.log
+
+      - name: Check outputs
+        run: |
+          test -s gtasads_wiiu.rpx
+          test -s gtasads_wiiu.wuhb
+          sha256sum gtasads_wiiu.rpx gtasads_wiiu.wuhb | tee SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gtasads_wiiu
+          path: |
+            gtasads_wiiu.wuhb
+            gtasads_wiiu.rpx
+            SHA256SUMS
+            build_wiiu.log

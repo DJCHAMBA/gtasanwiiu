@@ -1,0 +1,102 @@
+#---------------------------------------------------------------------------------
+# gtasads - Nintendo Wii U build (devkitPPC + WUT) -> gtasads_wiiu.rpx / .wuhb
+#
+#   make -f Makefile.wiiu            (PHASE=2: platform layer test program)
+#   make -f Makefile.wiiu clean
+#   make -f Makefile.wiiu WERROR=1   (warnings are errors: what CI uses)
+#
+# Needs devkitPro with the wiiu-dev group (devkitPPC, wut, wut-tools).
+# The DS build (Makefile / Makefile.blocksds) is not affected.
+# See PORTING_PLAN_WIIU.md for the phases.
+#---------------------------------------------------------------------------------
+.SUFFIXES:
+
+ifeq ($(strip $(DEVKITPRO)),)
+$(error "Please set DEVKITPRO in your environment. export DEVKITPRO=<path to>/devkitPro")
+endif
+
+TOPDIR ?= $(CURDIR)
+
+APP_NAME      := GTA SA DS (Wii U)
+APP_SHORTNAME := gtasads
+APP_AUTHOR    ?= gtasads port
+
+include $(DEVKITPRO)/wut/share/wut_rules
+
+PHASE    ?= 2
+TARGET   := gtasads_wiiu
+BUILD    := build_wiiu
+# Phase 2: only the Wii U platform layer and its test program.
+SOURCES  := src/platform/wiiu
+DATA     :=
+# src/platform/wiiu/include first: it replaces <nds/ndstypes.h> for the
+# engine headers that are shared with the DS build.
+INCLUDES := src/platform/wiiu/include src
+
+CFLAGS   := -O2 -g -Wall -Wextra -ffunction-sections -fdata-sections $(MACHDEP)
+CFLAGS   += $(INCLUDE) -D__WIIU__ -D__WUT__ -DGTASADS_WIIU -DGTASADS_PHASE=$(PHASE)
+ifeq ($(WERROR),1)
+CFLAGS   += -Werror
+endif
+CXXFLAGS := $(CFLAGS) -std=gnu++17 -fno-rtti -fno-exceptions
+ASFLAGS  := -g $(ARCH)
+LDFLAGS   = -g $(ARCH) $(RPXSPECS) -Wl,-Map,$(notdir $*.map) -Wl,--gc-sections
+
+LIBS     := -lwut -lm
+LIBDIRS  := $(PORTLIBS) $(WUT_ROOT)
+
+#---------------------------------------------------------------------------------
+ifneq ($(BUILD),$(notdir $(CURDIR)))
+#---------------------------------------------------------------------------------
+
+export OUTPUT  := $(CURDIR)/$(TARGET)
+export TOPDIR  := $(CURDIR)
+export VPATH   := $(foreach dir,$(SOURCES),$(CURDIR)/$(dir)) \
+                  $(foreach dir,$(DATA),$(CURDIR)/$(dir))
+export DEPSDIR := $(CURDIR)/$(BUILD)
+
+CFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
+CPPFILES := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
+SFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
+
+export LD := $(CXX)
+
+export OFILES_SRC := $(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.s=.o)
+export OFILES     := $(OFILES_SRC)
+
+export INCLUDE  := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
+                   $(foreach dir,$(LIBDIRS),-I$(dir)/include) \
+                   -I$(CURDIR)/$(BUILD)
+export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib)
+
+.PHONY: $(BUILD) clean all
+
+all: $(BUILD)
+
+$(BUILD):
+	@[ -d $@ ] || mkdir -p $@
+	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile.wiiu
+
+clean:
+	@echo clean ...
+	@rm -fr $(BUILD) $(TARGET).wuhb $(TARGET).rpx $(TARGET).elf
+
+#---------------------------------------------------------------------------------
+else
+.PHONY: all
+
+DEPENDS := $(OFILES:.o=.d)
+
+all : $(OUTPUT).wuhb
+
+$(OUTPUT).wuhb : $(OUTPUT).rpx
+$(OUTPUT).rpx  : $(OUTPUT).elf
+$(OUTPUT).elf  : $(OFILES)
+
+$(OFILES_SRC) : $(HFILES_BIN)
+
+-include $(DEPENDS)
+
+#---------------------------------------------------------------------------------
+endif
+#---------------------------------------------------------------------------------

@@ -59,3 +59,9 @@
 # python bytecode
 __pycache__/
 *.pyc
+
+# Wii U port build outputs
+/build_wiiu/
+/gtasads_wiiu.elf
+/gtasads_wiiu.rpx
+/gtasads_wiiu.wuhb

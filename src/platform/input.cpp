@@ -10,6 +10,8 @@ static u32 s_fake, s_fakePrev;
 void debugHold(u32 keys) { s_fake = keys; }
 #endif
 
+void init() {}
+
 void poll() {
 	scanKeys();
 	s.held = keysHeld();
