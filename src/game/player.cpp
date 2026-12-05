@@ -808,6 +808,16 @@ static void updateMove() {
 	} else {
 		s_camDrag = false;
 	}
+#ifdef __WIIU__
+	// Wii U: the right stick orbits the chase camera like the touch drag
+	// (sensitivity = the menu's touch sensitivity setting)
+	if (in.rightX != 0.0f || in.rightY != 0.0f) {
+		const float sens = FrontEndMenuManager.m_touchSensitivity;
+		s_camYaw = wrap(s_camYaw + in.rightX * 0.06f * sens);
+		s_camPitch -= in.rightY * 0.035f * sens;
+		looking = true;
+	}
+#endif
 	if (s_camPitch < -0.45f) s_camPitch = -0.45f;
 	if (s_camPitch > 1.05f) s_camPitch = 1.05f;
 
@@ -1226,9 +1236,17 @@ static void driveStep(veh::Vehicle& v) {
 		c.pitch = held & KEY_UP ? -1.0f : held & KEY_DOWN ? 1.0f : 0.0f;
 		c.yaw = (held & KEY_R ? 1.0f : 0.0f) - (held & KEY_L ? 1.0f : 0.0f);
 	} else {
+#ifdef __WIIU__
+		// Wii U: ZR / A accelerate, ZL / B brake and reverse, R handbrake,
+		// left stick steers (pd.walkLR)
+		c.accel = (held & (KEY_ZR | KEY_A | KEY_UP)) ? 1.0f : 0.0f;
+		c.brake = (held & (KEY_ZL | KEY_B | KEY_DOWN)) ? 1.0f : 0.0f;
+		c.handbrake = held & KEY_R;
+#else
 		c.accel = (held & (KEY_UP | KEY_A)) ? 1.0f : 0.0f;
 		c.brake = (held & (KEY_DOWN | KEY_B)) ? 1.0f : 0.0f;
 		c.handbrake = held & KEY_R;
+#endif
 		c.horn = pad::hornHeld();
 	}
 	if (pd.enterExitJustDown) s_wantExit = true;

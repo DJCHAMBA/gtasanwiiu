@@ -184,10 +184,14 @@ function parseOptions(args) {
                      sections: []};
     let sourceProvided = false;
     for (let i = 0; i < args.length; i++) {
-        if (['--source', '--output', '--section', '--rom', '--zip', '--budget-mb'].includes(args[i]) &&
+        if (['--source', '--output', '--section', '--rom', '--zip', '--budget-mb', '--target'].includes(args[i]) &&
             args[i + 1]) {
             const key = args[i++].slice(2);
             if (key === 'section') options.sections.push(args[i]);
+            else if (key === 'target') {
+                if (!['ds', 'wiiu'].includes(args[i])) throw new Error('--target must be ds or wiiu');
+                options.target = args[i];
+            }
             else if (key === 'budget-mb') options.budgetMB = Number(args[i]);
             else {
                 options[key] = resolve(args[i]);
@@ -197,7 +201,7 @@ function parseOptions(args) {
             if (args[i] === '--force') options.force = true;
             else if (args[i] === '--prune') options.prune = true;
             else options.packageOnly = true;
-        } else throw new Error('Usage: node tools/assets.mjs [--source GTA_FOLDER] [--output NITROFS_DIR] [--section NAME ...] [--rom SD_ROM --zip OUTPUT_ZIP]');
+        } else throw new Error('Usage: node tools/assets.mjs [--source GTA_FOLDER] [--output NITROFS_DIR] [--section NAME ...] [--rom SD_ROM --zip OUTPUT_ZIP] [--target ds|wiiu]');
     }
     const unknown = options.sections.filter(name => !sections.includes(name));
     if (unknown.length) throw new Error(`Unknown asset section: ${unknown.join(', ')}`);
@@ -208,6 +212,14 @@ function parseOptions(args) {
         throw new Error('--budget-mb must be a positive number.');
     if (command === 'sync' && (!sourceProvided || options.rom))
         throw new Error('sync requires --source GTA_FOLDER and cannot package a ROM.');
+    if (options.target === 'wiiu') {
+        // Wii U: the DS assets are built into a staging folder (keeps the
+        // incremental cache), then rewritten big-endian into --output.
+        if (command !== 'build' || options.rom || options.packageOnly)
+            throw new Error('--target wiiu only works with build (no --rom/--zip).');
+        options.wiiuOutput = args.includes('--output') ? options.output : join(root, 'build/wiiu/gtasads');
+        options.output = join(root, 'build/wiiu/ds-stage');
+    }
     if (options.packageOnly && (!options.rom || options.sections.length))
         throw new Error('--package-only requires --rom and --zip, and cannot select sections.');
     return options;
@@ -531,6 +543,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
                 {DiskFile, loadManifest, sourceFiles}));
         } else await (options.command === 'sync' ? sync(options) :
             options.command === 'report' ? printReport() : build(options));
+        if (options.command === 'build' && options.target === 'wiiu') {
+            const {convertTree} = await import('./wiiu/wiiu_assets.mjs');
+            console.log(`Wii U: convirtiendo ${options.output} -> ${options.wiiuOutput}`);
+            await convertTree(options.output, options.wiiuOutput);
+            console.log(`Copia ${options.wiiuOutput} a sd:/wiiu/apps/gtasads/`);
+        }
     } catch (error) {
         console.error(error.message);
         process.exitCode = 1;

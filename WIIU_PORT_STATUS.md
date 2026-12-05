@@ -69,7 +69,9 @@ de GX2 muestra un mensaje (OSScreen) en vez de colgarse. Un vigilante escribe
 | Texturas DS (VRAM, paletas) | `platform/wiiu/wiiu_videogl.cpp`, `render/gx2/dstex.h` | 3 | compila; decodificación a RGBA8 |
 | Pantalla inferior (BG mapa de bits, consola) | `platform/wiiu/wiiu_sub.cpp` | 3 | compila |
 | Vídeos de introducción (DVID) | `game/intro.cpp` | 1 | compila; necesita assets Wii U |
-| Formatos de assets (DSPK, DTEX, DTXD, DMDL, DANM, DWLD, DSND, DVID…) | `assets/ds_formats.h`, `tools/` | 4 (conversión) | **pendiente**: el motor lee las estructuras tal cual; hay que generar los archivos en orden big-endian |
+| Formatos de assets (DSPK, DTEX, DTXD, DMDL, DCOL, DANM, DSND, DSFX, DSBK, DSBL, DSST, DVID, DWLD, DVEH, DPED, DENX, DPOI, DSRT, GXT) | `tools/wiiu/wiiu_assets.mjs` | 3 (conversión) | **implementado**: `--target wiiu` / conversor de carpetas; pruebas con los escritores reales (DMDL, DANM, DSND, DVID, DSPK, DENX) y construidas (DTXD/DTEX, GXT) en CI; DCOL, DWLD, DVEH, DPED, DSFX/DSBK/DSBL, DSST, DSRT, DPOI: validados solo por la comprobación de cobertura al convertir los datos reales |
+| Controles Wii U en juego (A saltar, B golpear, X vehículo, Y correr, L/ZL apuntar, R/ZR disparar, stick analógico, stick derecho = cámara, conducción con ZR/ZL) | `game/pad.cpp`, `game/player.cpp` | 2 | compila; pendiente de prueba en consola |
+| `main.scm` (desplazamientos de misiones) | `game/missions.cpp` | 2 | lectura little-endian explícita (igual en DS) |
 | Capturas de pantalla / audio de las pruebas DEBUG | `platform/video.cpp`, `aehardware.cpp` | — | no disponibles en Wii U (se informa en el registro) |
 
 ## Criterios de finalización
@@ -93,9 +95,7 @@ de GX2 muestra un mensaje (OSScreen) en vez de colgarse. Un vigilante escribe
 
 ## Siguiente trabajo
 
-1. **Conversor de assets para Wii U** (`--target wiiu`): todas las estructuras
-   de `ds_formats.h` y las tablas que contienen, en big-endian, con versión
-   (`wiiu_assets.txt`) y comprobación de integridad.
+1. Convertir los assets reales del usuario (`INSTALL_WIIU.md`) y probar el juego.
 2. Prueba en consola de la build 47484685949 (ver «Qué probar»).
 3. Con assets Wii U: menú, pantalla de carga, CJ, mundo; medición de FPS real.
 

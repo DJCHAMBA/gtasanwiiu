@@ -10,6 +10,8 @@ on:
       - "src/**"
       - "Makefile.wiiu"
       - "tools/wiiu/**"
+      - "tools/tests/wiiu_assets.test.mjs"
+      - "tools/portable/**"
       - ".github/workflows/wiiu.yml"
   workflow_dispatch:
 
@@ -48,3 +50,17 @@ jobs:
             gtasads_wiiu.rpx
             SHA256SUMS
             build_wiiu.log
+
+  # The Wii U asset converter is checked against the real DS writers
+  # (native build of tools/portable) on synthetic sources.
+  assets-tool:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Native DS converters
+        run: make -f tools/portable/Makefile native -j"$(nproc)"
+      - name: Wii U converter tests
+        run: node --test tools/tests/wiiu_assets.test.mjs

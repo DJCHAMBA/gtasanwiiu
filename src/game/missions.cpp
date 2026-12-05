@@ -75,10 +75,17 @@ static bool checkScripts() {
 		ok = fread(chunk + 8, 1, sizeof chunk - 8, f) == sizeof chunk - 8 &&
 		     chunk[7] == 1 && chunk[16] >= 12;
 	}
+	// main.scm is the PC file, little-endian: decode the mission offsets
+	// byte by byte so big-endian CPUs (Wii U) read the same values
 	uint32_t offsets[12];
-	if (ok) ok = fread(offsets, sizeof offsets, 1, f) == 1 &&
-	             scriptPresent(f, offsets[2], "INTRO") &&
-	             scriptPresent(f, offsets[11], "INTRO1");
+	uint8_t raw[sizeof offsets];
+	if (ok) {
+		ok = fread(raw, sizeof raw, 1, f) == 1;
+		for (int i = 0; i < 12; i++)
+			offsets[i] = (uint32_t)raw[i * 4] | (uint32_t)raw[i * 4 + 1] << 8 | (uint32_t)raw[i * 4 + 2] << 16 |
+			             (uint32_t)raw[i * 4 + 3] << 24;
+	}
+	if (ok) ok = scriptPresent(f, offsets[2], "INTRO") && scriptPresent(f, offsets[11], "INTRO1");
 	fclose(f);
 	return ok;
 }
