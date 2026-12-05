@@ -1,0 +1,41 @@
+# Builds the WebAssembly asset converters (web/*.wasm, web/*.mjs) with the
+# pinned Emscripten image and publishes them on the branch wiiu-tools-wasm,
+# so a machine without Emscripten can run tools/assets.mjs (also --target wiiu).
+name: WASM converters
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [wiiu-port]
+    paths:
+      - "tools/portable/**"
+      - ".github/workflows/wasm-tools.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  wasm:
+    runs-on: ubuntu-latest
+    container: emscripten/emsdk@sha256:644883f58ca15c38c8be59b3a727ba0eff347729bc31d50a3348a6c9ed92bc07
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          make -f tools/portable/Makefile wasm -j"$(nproc)"
+          ls -la web/*.wasm
+      - name: Publish to wiiu-tools-wasm
+        run: |
+          set -e
+          SRC=$(git rev-parse HEAD)
+          mkdir -p /tmp/out && cp web/*.wasm /tmp/out/
+          for f in web/*.wasm; do cp "web/$(basename "$f" .wasm).mjs" /tmp/out/; done
+          sha256sum /tmp/out/* > /tmp/out/SHA256SUMS
+          cd /tmp/out
+          git init -q -b wiiu-tools-wasm
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          echo "WASM converters built from $SRC (tools/portable)." > README.md
+          git add -A && git commit -q -m "WASM converters from $SRC"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" wiiu-tools-wasm
