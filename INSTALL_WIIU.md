@@ -16,6 +16,16 @@ El juego lee sus datos de `sd:/wiiu/apps/gtasads/`. Tienen que estar en el
 formato de Wii U (la consola usa el orden de bytes contrario al de la DS);
 si no lo están, el programa lo dice en pantalla y no arranca el juego.
 
+### Opción más fácil: convertir en la propia Wii U
+
+Si en `sd:/wiiu/apps/gtasads/` ya tienes los archivos de la versión de
+Nintendo DS (carpetas `models/`, `data/`, `audio/`, `text/`…), abre el juego:
+mostrará «Assets en formato DS». Pulsa **A** y la consola los convierte
+(tarda unos minutos; se ve el porcentaje). Al terminar arranca el juego.
+Si pulsas HOME a la mitad, la próxima vez continúa donde se quedó.
+
+### En el PC
+
 Necesitas [Node.js 22](https://nodejs.org) en el PC y este repositorio
 (rama `wiiu-port`).
 

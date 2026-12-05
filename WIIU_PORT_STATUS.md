@@ -70,6 +70,7 @@ de GX2 muestra un mensaje (OSScreen) en vez de colgarse. Un vigilante escribe
 | Pantalla inferior (BG mapa de bits, consola) | `platform/wiiu/wiiu_sub.cpp` | 3 | compila |
 | Vídeos de introducción (DVID) | `game/intro.cpp` | 1 | compila; necesita assets Wii U |
 | Formatos de assets (DSPK, DTEX, DTXD, DMDL, DCOL, DANM, DSND, DSFX, DSBK, DSBL, DSST, DVID, DWLD, DVEH, DPED, DENX, DPOI, DSRT, GXT) | `tools/wiiu/wiiu_assets.mjs` | 3 (conversión) | **implementado**: `--target wiiu` / conversor de carpetas; pruebas con los escritores reales (DMDL, DANM, DSND, DVID, DSPK, DENX) y construidas (DTXD/DTEX, GXT) en CI; DCOL, DWLD, DVEH, DPED, DSFX/DSBK/DSBL, DSST, DSRT, DPOI: validados solo por la comprobación de cobertura al convertir los datos reales |
+| Conversión de assets en la consola (A en la pantalla «Assets en formato DS») | `platform/wiiu/wiiu_assetconv.cpp`, `wiiu_message.cpp` | 3 | compila; en CI su versión para PC produce archivos **idénticos byte a byte** al conversor JS; pendiente de prueba en consola |
 | Controles Wii U en juego (A saltar, B golpear, X vehículo, Y correr, L/ZL apuntar, R/ZR disparar, stick analógico, stick derecho = cámara, conducción con ZR/ZL) | `game/pad.cpp`, `game/player.cpp` | 2 | compila; pendiente de prueba en consola |
 | `main.scm` (desplazamientos de misiones) | `game/missions.cpp` | 2 | lectura little-endian explícita (igual en DS) |
 | Capturas de pantalla / audio de las pruebas DEBUG | `platform/video.cpp`, `aehardware.cpp` | — | no disponibles en Wii U (se informa en el registro) |

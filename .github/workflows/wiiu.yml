@@ -64,3 +64,15 @@ jobs:
         run: make -f tools/portable/Makefile native -j"$(nproc)"
       - name: Wii U converter tests
         run: node --test tools/tests/wiiu_assets.test.mjs
+      - name: On-console converter (C++) == tools/wiiu converter (JS)
+        run: |
+          set -e
+          g++ -std=gnu++17 -O2 -Wall -Wextra -Werror -Isrc tools/wiiu/hostconv_main.cpp src/platform/wiiu/wiiu_assetconv.cpp -o build/hostconv
+          rm -rf /tmp/xc && node tools/tests/wiiu_sample_tree.mjs /tmp/xc/ds /tmp/xc/scratch
+          cp -r /tmp/xc/ds /tmp/xc/console
+          node tools/wiiu/wiiu_assets.mjs /tmp/xc/ds /tmp/xc/js
+          build/hostconv /tmp/xc/console
+          (cd /tmp/xc/js && find . -type f ! -name wiiu_assets.txt) | while read f; do
+            cmp "/tmp/xc/js/$f" "/tmp/xc/console/$f"
+          done
+          build/hostconv /tmp/xc/console | grep "convertidos=0"
