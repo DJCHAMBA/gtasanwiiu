@@ -481,10 +481,21 @@ function gxt(w, base, size) {
     if (size < 12) w.fail('GXT corto');
 }
 
+// Binary IPL ("bnry"): the streamed instance placements inside gta_int.img /
+// gta3.img. Header (magic + section counts and offsets) and records (inst:
+// 7 floats + 3 ints; cars: 4 floats + 8 ints) are all 32-bit fields.
+function bnry(w, base, size) {
+    if (size < 32 || (size - 4) % 4) w.fail('IPL binario: tamaño inválido');
+    const n = w.r32(base + 4), start = w.r32(base + 28);
+    if (start > size || n > (size - start) / 40) w.fail('IPL binario: cabecera inconsistente');
+    w.bytes(base, 4, 'IPL binario magia');
+    w.u32(base + 4, (size - 4) / 4, 'IPL binario campos');
+}
+
 const BLOB = {
     DSPK: dspk, DTXD: dtxd, DTEX: dtex, DMDL: dmdl, DCOL: dcol, DANM: danm, DSND: dsnd, DSFX: dsfx,
     DSBK: dsbk, DSBL: dsbl, DSST: dsst, DVID: dvid, DWLD: dwld, DVEH: dveh, DPED: dped, DENX: denx,
-    DPOI: dpoi, DSRT: dsrt,
+    DPOI: dpoi, DSRT: dsrt, bnry,
 };
 
 // Files the engine reads as text or as byte streams: copied unchanged.

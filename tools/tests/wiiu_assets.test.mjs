@@ -224,6 +224,33 @@ test('DTXD/DTEX: palette and direct-colour texels swapped, PAL texels kept', () 
     sameValues(ds, wu, 168 + 16, 64, 2);                                               // RGB15 texels
 });
 
+test('binary IPL (bnry) inside a DSPK: magic kept, every 32-bit field swapped', {skip: !haveCli}, async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'wiiu-bnry-'));
+    const ipl = bnrySample();
+    await writeFile(join(dir, 'd.ipl'), ipl);
+    run('dspk_cli', [join(dir, 'p.dspk'), 'd_stream0.ipl', join(dir, 'd.ipl')]);
+    const ds = await readFile(join(dir, 'p.dspk'));
+    const r = convertBuffer(ds, 'models/gta_int.dspk');
+    assert.deepEqual(r.stats, {DSPK: 1, bnry: 1});
+    const off = le32(ds, 16 + 8);
+    assert.equal(r.data.toString('latin1', off, off + 4), 'bnry');
+    sameValues(ds, r.data, off + 4, (ipl.length - 4) / 4, 4);
+    assert.equal(r.data.readFloatBE(off + 76), 1.5);
+    assert.equal(r.data.readInt32BE(off + 76 + 36), -1);
+});
+
+function bnrySample() {
+    // GTA SA binary IPL: 'bnry', 6 section counts, 12 offset words, then inst records.
+    const b = Buffer.alloc(76 + 2 * 40);
+    b.write('bnry', 0); b.writeUInt32LE(2, 4); b.writeUInt32LE(76, 28);
+    for (let i = 0; i < 2; i++) {
+        const p = 76 + i * 40;
+        [1.5, -2.25, 30, 0, 0, 0.7071, 0.7071].forEach((v, j) => b.writeFloatLE(v + i, p + j * 4));
+        b.writeInt32LE(1234 + i, p + 28); b.writeInt32LE(0, p + 32); b.writeInt32LE(-1, p + 36);
+    }
+    return b;
+}
+
 test('DSPK from the real writer: index swapped, every payload converted', {skip: !haveCli}, async () => {
     const dir = await mkdtemp(join(tmpdir(), 'wiiu-dspk-'));
     await writeFile(join(dir, 'a.dff'), dff([[0, 0, 0], [1, 0, 0], [0, 1, 0]]));

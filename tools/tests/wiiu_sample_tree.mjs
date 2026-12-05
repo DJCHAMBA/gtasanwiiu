@@ -96,6 +96,17 @@ function dtxdSample() {
     return Buffer.concat([head, pal16, direct]);
 }
 
+function bnrySample() {
+    // GTA SA binary IPL: 'bnry', 6 section counts, 12 offset words, then inst records.
+    const b = Buffer.alloc(76 + 2 * 40);
+    b.write('bnry', 0); b.writeUInt32LE(2, 4); b.writeUInt32LE(76, 28);
+    for (let i = 0; i < 2; i++) {
+        const p = 76 + i * 40;
+        [1.5, -2.25, 30, 0, 0, 0.7071, 0.7071].forEach((v, j) => b.writeFloatLE(v + i, p + j * 4));
+        b.writeInt32LE(1234 + i, p + 28); b.writeInt32LE(0, p + 32); b.writeInt32LE(-1, p + 36);
+    }
+    return b;
+}
 
 const D=process.argv[2], T=process.argv[3];
 for (const d of [D, T, D+'/models', D+'/anim', D+'/audio/sfx', D+'/movies', D+'/data', D+'/text']) mkdirSync(d,{recursive:true});
@@ -103,7 +114,8 @@ writeFileSync(T+'/a.dff', dff([[0,0,0],[1,0,0],[0,1,0],[0,0,1],[1,1,0],[1,0,1]])
 run('dmdl_cli',[T+'/a.dff',T+'/a.dmdl']);
 writeFileSync(T+'/p.ifp', ifp()); run('ifp_cli',[T+'/p.ifp', D+'/anim/ped.ifp','1']);
 writeFileSync(T+'/c.dtxd', dtxdSample()); writeFileSync(D+'/models/hud.txd', dtxdSample());
-run('dspk_cli',[D+'/models/gta3.dspk','a.dff',T+'/a.dmdl','b.ifp',D+'/anim/ped.ifp','c.txd',T+'/c.dtxd']);
+writeFileSync(T+'/d.ipl', bnrySample());
+run('dspk_cli',[D+'/models/gta3.dspk','a.dff',T+'/a.dmdl','b.ifp',D+'/anim/ped.ifp','c.txd',T+'/c.dtxd','d_stream0.ipl',T+'/d.ipl']);
 const pcm=Buffer.alloc(4000); for(let i=0;i<2000;i++) pcm.writeInt16LE(Math.round(Math.sin(i/5)*9000),i*2);
 writeFileSync(T+'/in.pcm',pcm);
 run('audio_cli',['sound',T+'/in.pcm',D+'/audio/sfx/a.dsnd','22050','22050','pcm16']);

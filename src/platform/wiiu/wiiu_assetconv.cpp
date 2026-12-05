@@ -440,6 +440,16 @@ void gxt(Walk& w, uint32_t base, uint32_t) {
 	}
 }
 
+// Binary IPL ("bnry", inside gta_int.img / gta3.img): magic, then only
+// 32-bit fields (section counts/offsets, inst and cars records).
+void bnry(Walk& w, uint32_t base, uint32_t size) {
+	if (size < 32 || (size - 4) % 4 || !w.check(base, size, "bnry")) { w.fail("IPL binario tamano", base); return; }
+	const uint32_t n = w.r32(base + 4), start = w.r32(base + 28);
+	if (start > size || n > (size - start) / 40) { w.fail("IPL binario cabecera", base); return; }
+	w.bytes(base, 4, "bnry");
+	w.u32(base + 4, (size - 4) / 4, "bnry campos");
+}
+
 struct Fmt {
 	const char tag[5];
 	void (*fn)(Walk&, uint32_t, uint32_t);
@@ -447,7 +457,7 @@ struct Fmt {
 const Fmt k_fmts[] = {
 	{ "DTXD", dtxd }, { "DTEX", dtex }, { "DMDL", dmdl }, { "DCOL", dcol }, { "DANM", danm },
 	{ "DSND", dsnd }, { "DSFX", dsfx }, { "DSBK", dsbk }, { "DSBL", dsbl }, { "DWLD", dwld },
-	{ "DVEH", dveh }, { "DPED", dped }, { "DENX", denx }, { "DPOI", dpoi }, { "DSRT", dsrt },
+	{ "DVEH", dveh }, { "DPED", dped }, { "DENX", denx }, { "DPOI", dpoi }, { "DSRT", dsrt }, { "bnry", bnry },
 };
 
 const Fmt* findFmt(const uint8_t* p) {
