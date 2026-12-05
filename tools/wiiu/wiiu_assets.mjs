@@ -144,12 +144,40 @@ function dspk(w, base, size) {
     if (base + names > dataStart) w.fail('DSPK: nombres después de los datos');
     w.bytes(base + names, dataStart - (base + names), 'DSPK nombres');
     const seen = new Set();
-    for (const e of entries) {
+    for (const [i, e] of entries.entries()) {
         if (!e.size || seen.has(e.off)) continue;
         seen.add(e.off);
         w.check(e.off, e.size, 'DSPK entrada');
-        walkBlob(w, e.off, e.size, 'DSPK entrada');
+        const at = base + names + w.r32(base + 16 + i * 16 + 4);
+        let end = at;
+        while (end < dataStart && w.src[end]) end++;
+        const name = w.src.toString('latin1', at, end);
+        if (NODES_DAT.test(name) && !BLOB[w.tag(e.off)]) { w.count('nodes'); nodesDat(w, e.off, e.size); }
+        else walkBlob(w, e.off, e.size, `DSPK entrada ${name}`);
     }
+}
+
+// data/paths/nodes<N>.dat (raw inside gta3.img; no magic, found by name).
+// Header: 5 u32 counts (nodes, vehicle, ped, navi, links). Path node 28 bytes,
+// navi node 14, link 2 x u16, 768-byte filler of empty links (u16 pairs),
+// navi links u16, then link lengths, intersection flags and 192 more flag
+// bytes (u8), then zero padding up to the IMG sector.
+const NODES_DAT = /^nodes\d+\.dat$/i;
+function nodesDat(w, base, size) {
+    if (size < 20) w.fail('nodes.dat corto');
+    const [total, veh, ped, navi, links] = [0, 4, 8, 12, 16].map(k => w.r32(base + k));
+    const need = 20 + 28 * total + 14 * navi + 4 * links + 768 + 2 * links + 2 * links + 192;
+    if (veh + ped !== total || need > size) w.fail('nodes.dat: cabecera inconsistente');
+    w.u32(base, 5, 'nodes cabecera');
+    let p = base + 20;
+    p += w.records(p, total, 'w w 7h b b w', 'nodes nodo');
+    p += w.records(p, navi, '4h b b w', 'nodes navi');
+    w.u16(p, links * 2, 'nodes enlaces'); p += links * 4;
+    w.u16(p, 384, 'nodes relleno'); p += 768;
+    w.u16(p, links, 'nodes enlaces navi'); p += links * 2;
+    w.bytes(p, links * 2 + 192, 'nodes longitudes/banderas'); p += links * 2 + 192;
+    for (let q = p; q < base + size; q++) if (w.src[q]) w.fail('nodes.dat: datos tras el final');
+    w.bytes(p, base + size - p, 'nodes relleno final');
 }
 
 function dtxd(w, base, size) {

@@ -108,14 +108,38 @@ function bnrySample() {
     return b;
 }
 
+function nodesSample() {
+    // data/paths/nodes<N>.dat: 2 vehicle nodes, 1 navi node, 2 links, filler, flags, sector padding.
+    const total = 2, navi = 1, links = 2;
+    const size = 20 + 28 * total + 14 * navi + 4 * links + 768 + 2 * links + 2 * links + 192;
+    const b = Buffer.alloc(2048);
+    [total, total, 0, navi, links].forEach((v, i) => b.writeUInt32LE(v, i * 4));
+    let p = 20;
+    for (let i = 0; i < total; i++, p += 28) {
+        b.writeInt16LE(-1200 + i, p + 8); b.writeInt16LE(800, p + 10); b.writeInt16LE(96, p + 12);
+        b.writeUInt16LE(0x7FFE, p + 14); b.writeUInt16LE(i, p + 16); b.writeUInt16LE(10, p + 18);
+        b.writeUInt16LE(i, p + 20); b[p + 22] = 3; b[p + 23] = 1; b.writeUInt32LE(0x00011201 + i, p + 24);
+    }
+    b.writeInt16LE(-1199, p); b.writeInt16LE(801, p + 2); b.writeUInt16LE(10, p + 4); b.writeUInt16LE(0, p + 6);
+    b[p + 8] = 100; b[p + 9] = 0xA0; b.writeUInt32LE(0x00000123, p + 10); p += 14;
+    for (let i = 0; i < links; i++, p += 4) { b.writeUInt16LE(10, p); b.writeUInt16LE(1 - i, p + 2); }
+    for (let i = 0; i < 192; i++, p += 4) { b.writeUInt16LE(0xFFFF, p); b.writeUInt16LE(0, p + 2); }
+    for (let i = 0; i < links; i++, p += 2) b.writeUInt16LE(0x2801 + i, p);
+    for (let i = 0; i < links; i++) b[p++] = 5 + i;
+    for (let i = 0; i < links; i++) b[p++] = i;
+    b[p + 7] = 3;
+    if (p + 192 !== size) throw new Error('nodesSample layout');
+    return b;
+}
+
 const D=process.argv[2], T=process.argv[3];
 for (const d of [D, T, D+'/models', D+'/anim', D+'/audio/sfx', D+'/movies', D+'/data', D+'/text']) mkdirSync(d,{recursive:true});
 writeFileSync(T+'/a.dff', dff([[0,0,0],[1,0,0],[0,1,0],[0,0,1],[1,1,0],[1,0,1]]));
 run('dmdl_cli',[T+'/a.dff',T+'/a.dmdl']);
 writeFileSync(T+'/p.ifp', ifp()); run('ifp_cli',[T+'/p.ifp', D+'/anim/ped.ifp','1']);
 writeFileSync(T+'/c.dtxd', dtxdSample()); writeFileSync(D+'/models/hud.txd', dtxdSample());
-writeFileSync(T+'/d.ipl', bnrySample());
-run('dspk_cli',[D+'/models/gta3.dspk','a.dff',T+'/a.dmdl','b.ifp',D+'/anim/ped.ifp','c.txd',T+'/c.dtxd','d_stream0.ipl',T+'/d.ipl']);
+writeFileSync(T+'/d.ipl', bnrySample()); writeFileSync(T+'/n.dat', nodesSample());
+run('dspk_cli',[D+'/models/gta3.dspk','a.dff',T+'/a.dmdl','b.ifp',D+'/anim/ped.ifp','c.txd',T+'/c.dtxd','d_stream0.ipl',T+'/d.ipl','nodes12.dat',T+'/n.dat']);
 const pcm=Buffer.alloc(4000); for(let i=0;i<2000;i++) pcm.writeInt16LE(Math.round(Math.sin(i/5)*9000),i*2);
 writeFileSync(T+'/in.pcm',pcm);
 run('audio_cli',['sound',T+'/in.pcm',D+'/audio/sfx/a.dsnd','22050','22050','pcm16']);

@@ -4,10 +4,12 @@
 // the real DS writers). Keep both in step.
 #include "platform/wiiu/wiiu_assetconv.h"
 
+#include <ctype.h>
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 
 #include "platform/wiiu/wiiu_platform.h"
@@ -450,6 +452,35 @@ void bnry(Walk& w, uint32_t base, uint32_t size) {
 	w.u32(base + 4, (size - 4) / 4, "bnry campos");
 }
 
+// data/paths/nodes<N>.dat, raw inside gta3.img (no magic: found by name).
+// Same layout as tools/wiiu/wiiu_assets.mjs nodesDat().
+bool isNodesDat(const char* name) {
+	if (strncasecmp(name, "nodes", 5)) return false;
+	const char* p = name + 5;
+	if (!isdigit((unsigned char)*p)) return false;
+	while (isdigit((unsigned char)*p)) p++;
+	return !strcasecmp(p, ".dat");
+}
+
+void nodesDat(Walk& w, uint32_t base, uint32_t size) {
+	if (size < 20 || !w.check(base, 20, "nodes")) { w.fail("nodes.dat corto", base); return; }
+	const uint64_t total = w.r32(base), veh = w.r32(base + 4), ped = w.r32(base + 8);
+	const uint64_t navi = w.r32(base + 12), links = w.r32(base + 16);
+	const uint64_t need = 20 + 28 * total + 14 * navi + 4 * links + 768 + 2 * links + 2 * links + 192;
+	if (veh + ped != total || need > size) { w.fail("nodes.dat: cabecera inconsistente", base); return; }
+	w.u32(base, 5, "nodes cabecera");
+	uint32_t p = base + 20;
+	p += w.records(p, (uint32_t)total, "w w 7h b b w", "nodes nodo");
+	p += w.records(p, (uint32_t)navi, "4h b b w", "nodes navi");
+	w.u16(p, (uint32_t)links * 2, "nodes enlaces"); p += (uint32_t)links * 4;
+	w.u16(p, 384, "nodes relleno"); p += 768;
+	w.u16(p, (uint32_t)links, "nodes enlaces navi"); p += (uint32_t)links * 2;
+	w.bytes(p, (uint32_t)links * 2 + 192, "nodes banderas"); p += (uint32_t)links * 2 + 192;
+	for (uint32_t q = p; q < base + size; q++)
+		if (w.s[q]) { w.fail("nodes.dat: datos tras el final", q); return; }
+	w.bytes(p, base + size - p, "nodes relleno final");
+}
+
 struct Fmt {
 	const char tag[5];
 	void (*fn)(Walk&, uint32_t, uint32_t);
@@ -637,16 +668,32 @@ bool convertStreamed(Ctx& c, const char* path, const char* rel, const char* kind
 			} else s.ok = false;
 			pos = idxLen;
 			if (s.ok && (names < idxLen || dataStart < names)) { s.ok = false; snprintf(err, sizeof err, "DSPK nombres"); }
-			if (s.ok) { s.copy(dataStart - pos, c); pos = dataStart; }   // names + padding: bytes
+			// names + padding: bytes (kept in memory to recognise nodes*.dat)
+			uint8_t* nm = nullptr;
+			const uint32_t nmLen = s.ok ? dataStart - names : 0;
+			if (s.ok) {
+				nm = (uint8_t*)malloc(nmLen + 1);
+				s.ok = nm && names == pos && fread(nm, 1, nmLen, s.in) == nmLen &&
+				       fwrite(nm, 1, nmLen, s.out) == nmLen;
+				if (s.ok) { nm[nmLen] = 0; pos = dataStart; c.p.bytesDone += nmLen; }
+				else snprintf(err, sizeof err, "DSPK nombres");
+			}
 			// payloads in file order (the writer lays them out sorted by TOC order = ascending offsets)
 			for (uint32_t i = 0; i < count && s.ok && !c.stop; i++) {
 				if (!e[i].size) continue;
 				if (e[i].off < pos) continue;   // shared payload already written
 				if (e[i].off > pos) { s.copy(e[i].off - pos, c); pos = e[i].off; }   // alignment
 				if (e[i].off + e[i].size > fileSize) { s.ok = false; snprintf(err, sizeof err, "DSPK entrada fuera"); break; }
-				s.blob(e[i].size, c, err, [&](Walk& w, uint32_t len) { walkBlob(w, 0, len); });
+				const uint32_t no = idx[16 + i * 16 + 4] | idx[16 + i * 16 + 5] << 8 |
+				                    idx[16 + i * 16 + 6] << 16 | (uint32_t)idx[16 + i * 16 + 7] << 24;
+				const char* name = no < nmLen ? (const char*)nm + no : "";
+				s.blob(e[i].size, c, err, [&](Walk& w, uint32_t len) {
+					if (isNodesDat(name) && len >= 4 && !findFmt(w.s)) nodesDat(w, 0, len);
+					else walkBlob(w, 0, len);
+				});
 				pos += e[i].size;
 			}
+			free(nm);
 			if (s.ok && pos < fileSize) s.copy(fileSize - pos, c);
 		} else s.ok = false;
 		free(idx);

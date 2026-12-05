@@ -7,7 +7,7 @@
 // converter, comparing with the little-endian original.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {existsSync} from 'node:fs';
+import {existsSync, readFileSync as require_} from 'node:fs';
 import {mkdtemp, readFile, writeFile, mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
@@ -248,6 +248,53 @@ function bnrySample() {
         [1.5, -2.25, 30, 0, 0, 0.7071, 0.7071].forEach((v, j) => b.writeFloatLE(v + i, p + j * 4));
         b.writeInt32LE(1234 + i, p + 28); b.writeInt32LE(0, p + 32); b.writeInt32LE(-1, p + 36);
     }
+    return b;
+}
+
+test('paths nodes<N>.dat inside a DSPK (no magic, found by name)', {skip: !haveCli}, async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'wiiu-nodes-'));
+    const src = nodesSample();
+    await writeFile(join(dir, 'n.dat'), src);
+    run('dspk_cli', [join(dir, 'p.dspk'), 'nodes12.dat', join(dir, 'n.dat')]);
+    const ds = await readFile(join(dir, 'p.dspk'));
+    const r = convertBuffer(ds, 'models/gta3.dspk');
+    assert.deepEqual(r.stats, {DSPK: 1, nodes: 1});
+    const o = le32(ds, 16 + 8), d = r.data;
+    assert.equal(d.readUInt32BE(o + 16), 2);                      // links
+    assert.equal(d.readInt16BE(o + 20 + 8), -1200);              // node x
+    assert.equal(d.readUInt32BE(o + 20 + 24), 0x00011201);       // node flags
+    assert.equal(d[o + 20 + 22], 3);                             // width stays a byte
+    const navi = o + 20 + 56;
+    assert.equal(d.readUInt32BE(navi + 10), 0x123);              // unaligned navi flags
+    assert.equal(d.readUInt16BE(navi + 14 + 6), 0);              // second link node
+    // a nodes file with a corrupt header is rejected, not copied
+    const bad = Buffer.from(src); bad.writeUInt32LE(99, 0);
+    await writeFile(join(dir, 'b.dat'), bad);
+    run('dspk_cli', [join(dir, 'q.dspk'), 'nodes3.dat', join(dir, 'b.dat')]);
+    assert.throws(() => convertBuffer(require_(join(dir, 'q.dspk')), 'models/gta3.dspk'), /nodes/);
+});
+
+function nodesSample() {
+    // data/paths/nodes<N>.dat: 2 vehicle nodes, 1 navi node, 2 links, filler, flags, sector padding.
+    const total = 2, navi = 1, links = 2;
+    const size = 20 + 28 * total + 14 * navi + 4 * links + 768 + 2 * links + 2 * links + 192;
+    const b = Buffer.alloc(2048);
+    [total, total, 0, navi, links].forEach((v, i) => b.writeUInt32LE(v, i * 4));
+    let p = 20;
+    for (let i = 0; i < total; i++, p += 28) {
+        b.writeInt16LE(-1200 + i, p + 8); b.writeInt16LE(800, p + 10); b.writeInt16LE(96, p + 12);
+        b.writeUInt16LE(0x7FFE, p + 14); b.writeUInt16LE(i, p + 16); b.writeUInt16LE(10, p + 18);
+        b.writeUInt16LE(i, p + 20); b[p + 22] = 3; b[p + 23] = 1; b.writeUInt32LE(0x00011201 + i, p + 24);
+    }
+    b.writeInt16LE(-1199, p); b.writeInt16LE(801, p + 2); b.writeUInt16LE(10, p + 4); b.writeUInt16LE(0, p + 6);
+    b[p + 8] = 100; b[p + 9] = 0xA0; b.writeUInt32LE(0x00000123, p + 10); p += 14;
+    for (let i = 0; i < links; i++, p += 4) { b.writeUInt16LE(10, p); b.writeUInt16LE(1 - i, p + 2); }
+    for (let i = 0; i < 192; i++, p += 4) { b.writeUInt16LE(0xFFFF, p); b.writeUInt16LE(0, p + 2); }
+    for (let i = 0; i < links; i++, p += 2) b.writeUInt16LE(0x2801 + i, p);
+    for (let i = 0; i < links; i++) b[p++] = 5 + i;
+    for (let i = 0; i < links; i++) b[p++] = i;
+    b[p + 7] = 3;
+    if (p + 192 !== size) throw new Error('nodesSample layout');
     return b;
 }
 
