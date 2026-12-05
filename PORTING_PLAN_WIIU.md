@@ -209,9 +209,9 @@ Mismo LRU y mismas etiquetas: solo cambian las cifras, que se medirán y ajustar
 |---|---|---|
 | 1 | Análisis + este plan | documento revisado (**este**) |
 | 2 | Capa `platform/wiiu`, `Makefile.wiiu`, toolchain | el `.rpx` compila y arranca: log a SD, entrada y bucle a 60 Hz — **ARRANQUE CONFIRMADO EN HARDWARE REAL** (ver §8) |
-| 3 | Memoria, `game:` en SD, endianness en el pipeline | los assets `--target wiiu` se abren y validan (cabeceras, TOC) |
+| 3 | Memoria, `game:` en SD, endianness en el pipeline | los assets `--target wiiu` se abren y validan (cabeceras, TOC) — memoria **hecha** (arena MEM2 96 MB + mutex); conversor de endianness **pendiente** (ver §9) |
 | 4 | Entrada y cámara | registro de estados de botones/sticks correcto; cámara con stick |
-| 5 | Backend GX2 (inmediato + texturas + niebla) | cielo, menú y pantalla de carga visibles |
+| 5 | Backend GX2 (inmediato + texturas + niebla) | cielo, menú y pantalla de carga visibles — **compila y enlaza** (CI 47482440674); pendiente de prueba en consola |
 | 6 | Modelos, skinning, animaciones | CJ animado en pantalla |
 | 7 | Mundo, colisión, vehículos, peatones | caminar por Grove Street, conducir |
 | 8 | Audio AX | efectos, ambiente, radio |
@@ -254,6 +254,53 @@ bloqueo, sin implementaciones vacías presentadas como hechas.
 - La solución definitiva es la del juego: GX2 presenta TV y GamePad en un solo
   `GX2SwapScanBuffers` con una espera de vsync por fotograma (fase 6).
 
+## 9. Estado del motor completo en Wii U (2026-12-05)
+
+**Todo el motor de gtasads compila y enlaza para Wii U** con `-Wall -Wextra -Werror`
+(GitHub Actions, run 47482440674, devkitPPC + WUT; `gtasads_wiiu.rpx`
+sha256 `3768ec06…67df`). Ningún archivo de `game/`, `audio/`, `hud/`, `render/`
+ni `assets/` se reescribió: las diferencias con la versión DS son 5 bloques
+`#ifdef __WIIU__` (main, mem, video, gxlist) y 3 correcciones de avisos de GCC.
+
+### 9.1 Cambio de diseño del renderizador (respecto a §4.2)
+
+En lugar de reescribir los ~40 puntos del motor que hablan con el hardware 3D
+de la DS, el port incluye **un motor de geometría DS por software**
+(`src/render/gx2/dsgx.cpp`) que recibe exactamente los mismos registros,
+palabras de FIFO y listas empaquetadas que el código original, ejecuta la
+tubería de geometría de la DS (pilas de matrices, matriz de recorte,
+iluminación de 4 luces, texgen, primitivas tri/quad/strip, culling, plano
+lejano, niebla) y entrega triángulos en espacio de recorte a **GX2**
+(`gx2_backend.cpp`), que los rasteriza en la GPU con un shader propio
+(`shaders/dsgx.vsh/.psh`, ensamblado con `latte-assembler` de decaf-emu).
+Así se conserva todo el código del motor y la lógica de render original
+(presupuestos de polígonos, listas, skinning con slots de la pila de matrices).
+
+| DS | Wii U |
+|---|---|
+| Registros `GFX_*`, `MATRIX_*` | objetos proxy → `dsgx::write32` (`nds/dsgx_regs.h`) |
+| `videoGL.h` de BlocksDS (inline) | el mismo archivo, sin cambios en las funciones |
+| Listas por DMA al FIFO | `dsgx::callList` (mismo formato empaquetado) |
+| VRAM de texturas/paletas | cada nombre de textura guarda sus texeles; la GPU recibe RGBA8 decodificado al primer uso (A3I5, PAL4/16/256, A5I3, directo; color 0 transparente) |
+| `glFlush` + `swiWaitForVBlank` | fin de fotograma + `gx2be::present()`: una sola `GX2SwapScanBuffers` para TV y GamePad (60 Hz máx.) |
+| Pantalla inferior (BG bitmap / consola) | textura en el GamePad, 640x480 centrada (sin estirar) |
+| 16 canales de sonido | 16 voces AX a TV y GamePad (PCM8/PCM16; IMA-ADPCM decodificado al iniciar) |
+| Divisor / raíz por hardware | mismas funciones en C (`nds/arm9/math.h`) |
+
+### 9.2 Verificado vs pendiente
+
+| Elemento | Estado |
+|---|---|
+| Compilación + enlace de todo el motor, sin avisos | **verificado** (CI) |
+| Arranque de la fase 2 en consola | **verificado en hardware** (§8) |
+| Inicio de GX2/WHB, carga del shader, AX, bucle ProcUI | **pendiente de prueba en consola** |
+| Imagen 3D correcta (orientación, culling, profundidad, niebla) | **pendiente de prueba en consola** |
+| Shader de píxel escrito a mano (microcódigo Latte) | ensamblado y validado por `latte-assembler`; **pendiente en consola** |
+| Assets en orden de bytes Wii U | **pendiente**: el motor lee las estructuras de `ds_formats.h` directamente; los assets de DS (little-endian) no se pueden usar tal cual en el PowerPC (big-endian). Siguiente tarea: conversor `tools/wiiu` (post-proceso por formato) |
+| Captura de audio de las pruebas DEBUG, capturas de pantalla DEBUG | no disponibles en Wii U (se informa en el log) |
+| Textura 4x4 comprimida (`GL_COMPRESSED`) | no la produce el pipeline; se dibuja blanca si apareciera |
+| Polígonos de alfa 0 (alambre en DS) | no se dibujan |
+
 ## 7. Registro de archivos modificados
 
 | Fase | Archivo | Cambio |
@@ -268,3 +315,18 @@ bloqueo, sin implementaciones vacías presentadas como hechas.
 | 2 | `src/platform/wiiu/wiiu_log.cpp`, `wiiu_platform.h` | nuevo: registro en la SD + OSReport |
 | 2 | `src/platform/wiiu/wiiu_phase2_main.cpp` | nuevo: programa de prueba de la fase 2 (texto en TV y GamePad) |
 | 2 | `src/platform/input.h/.cpp`, `timing.h` | sticks analógicos, `input::init`, `timing::waitNextFrame` (solo Wii U) |
+| 3-6 | `src/render/gx2/dsgx.h/.cpp` | nuevo: motor de geometría DS por software |
+| 3-6 | `src/render/gx2/gx2_backend.h/.cpp`, `dstex.h` | nuevo: presentación GX2 (TV + GamePad), decodificación de texturas DS |
+| 3-6 | `src/render/gx2/shaders/dsgx.vsh/.psh/.gsh`, `dsgx_gsh.h` | nuevo: shaders Latte ensamblados |
+| 3-6 | `src/platform/wiiu/include/nds.h`, `nds/dsgx_regs.h`, `nds/arm9/{videoGL,math,trig_lut,sassert}.h` | nuevo: libnds compatible sobre Wii U (videoGL y trig_lut de BlocksDS, licencia Zlib) |
+| 3-6 | `src/platform/wiiu/wiiu_videogl.cpp`, `nds_trig.c` | nuevo: parte no inline de videoGL (BlocksDS) + memoria de texturas |
+| 3-6 | `src/platform/wiiu/wiiu_sub.cpp`, `wiiu_font8x8.h` | nuevo: BG bitmap y consola de texto de la pantalla inferior → GamePad |
+| 3-6 | `src/platform/wiiu/wiiu_sound.cpp` | nuevo: canales de sonido libnds → voces AX |
+| 3-6 | `src/platform/wiiu/wiiu_system.cpp` | nuevo: temporizador en unidades del bus DS, vblank = presentar, brillo, salir |
+| 3-6 | `src/mem/mem.cpp`, `budget.h` | arena MEM2 de 96 MB con mutex (Wii U); presupuestos DSi para el mundo |
+| 3-6 | `src/main.cpp` | bucle `WHBProcIsRunning`, inicio/cierre de WHB, AX, log |
+| 3-6 | `src/platform/video.cpp` | se compila también en Wii U (inicia GX2; sin ventana de subida de VRAM) |
+| 3-6 | `src/render/gxlist.cpp` | `callList` → `dsgx::callList` en Wii U |
+| 3-6 | `src/hud/debugui.cpp`, `src/game/collision.cpp` | correcciones de avisos de GCC PPC (formatos, variable sin inicializar) |
+| 3-6 | `Makefile.wiiu` | compila el motor completo (`PHASE=3`); la prueba de la fase 2 queda en `tools/wiiu/phase2_test_main.cpp` (commit 116bd0a) |
+| 3-6 | `tools/wiiu/build_latte_assembler.sh`, `build_shaders.sh` | nuevo: reconstruir el ensamblador y los shaders |
