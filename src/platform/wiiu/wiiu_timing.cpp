@@ -4,6 +4,8 @@
 // which is what the engine's fixed 60 Hz simulation steps use.
 #include "platform/timing.h"
 
+#include <nds.h>
+
 #include <coreinit/thread.h>
 #include <coreinit/time.h>
 
@@ -17,6 +19,7 @@ static inline u64 usNow() { return OSTicksToMicroseconds(OSGetSystemTime() - s_b
 
 void init() {
 	s_boot = OSGetSystemTime();
+	cpuStartTiming(0);
 	s_lastSecondTime = s_boot;
 }
 
@@ -42,8 +45,10 @@ u32 vblanks() { return (u32)(usNow() * 60 / 1000000); }
 void setSection(Section s, u32 us) { s_section[s] = us; }
 u32 sectionUs(Section s) { return s_section[s]; }
 
-u32 ticks() { return (u32)OSGetTick(); }
-u32 usSince(u32 startTicks) { return (u32)OSTicksToMicroseconds((u32)OSGetTick() - startTicks); }
+// DS bus clock units (cpuGetTiming, wiiu_system.cpp): engine statistics that
+// accumulate ticks and convert with timerTicks2usec() stay correct.
+u32 ticks() { return cpuGetTiming(); }
+u32 usSince(u32 startTicks) { return timerTicks2usec(cpuGetTiming() - startTicks); }
 
 void waitNextFrame() {
 	// Until the renderer presents with GX2 vsync (phase 5), pace the loop at

@@ -26,6 +26,13 @@
 #include "platform/timing.h"
 #include "platform/video.h"
 #include "render/renderer.h"
+#ifdef __WIIU__
+#include <sndcore2/core.h>
+#include <whb/proc.h>
+
+#include "platform/wiiu/wiiu_platform.h"
+#include "render/gx2/gx2_backend.h"
+#endif
 
 enum class AppState { TITLE, MENU, LOADING, INGAME };
 
@@ -77,6 +84,13 @@ static void boot() {
 }
 
 int main() {
+#ifdef __WIIU__
+	// ProcUI (HOME button, foreground release) first, then the SD log
+	WHBProcInit();
+	wiiu::logInit();
+	wiiu::log("gtasads Wii U: engine build");
+	input::init();
+#endif
 	defaultExceptionHandler();
 	boot();
 #ifdef GTASADS_QUICKTEST
@@ -84,7 +98,11 @@ int main() {
 	hud::setScreen(hud::Screen::GAME);
 #endif
 
+#ifdef __WIIU__
+	while (WHBProcIsRunning()) {
+#else
 	while (true) {
+#endif
 		timing::frameStart();
 		input::poll();
 		const input::State& in = input::get();
@@ -207,5 +225,12 @@ int main() {
 		peds::vblank();       // ped model textures
 		hud::present();
 	}
+#ifdef __WIIU__
+	wiiu::log("leaving");
+	gx2be::shutdown();
+	if (AXIsInit()) AXQuit();
+	wiiu::logShutdown();
+	WHBProcShutdown();
+#endif
 	return 0;
 }

@@ -9,6 +9,23 @@
 #include <nds.h>
 #define MEM_LOCK() int mem_irq_ = enterCriticalSection()
 #define MEM_UNLOCK() leaveCriticalSection(mem_irq_)
+#elif defined(__WIIU__)
+// Wii U: one arena from the MEM2 default heap (budget::WIIU_ARENA_BYTES)
+// carved exactly like the DS heap. The AX audio callback runs on another
+// thread, so the regions are guarded by a recursive OS mutex.
+#include <coreinit/memdefaultheap.h>
+#include <coreinit/mutex.h>
+static OSMutex s_memMutex;
+static bool s_memMutexReady;
+static void memLock() {
+	if (!s_memMutexReady) {
+		OSInitMutex(&s_memMutex);
+		s_memMutexReady = true;
+	}
+	OSLockMutex(&s_memMutex);
+}
+#define MEM_LOCK() memLock()
+#define MEM_UNLOCK() OSUnlockMutex(&s_memMutex)
 #else
 // host builds (tools/hosthud): a plain static arena stands in for the heap
 alignas(32) static uint8_t s_hostHeap[12 * 1024 * 1024];
@@ -39,6 +56,10 @@ void init() {
 	if (reserved < budget::SCRATCH_BYTES + budget::PERM_BYTES + budget::SYS_BYTES ||
 	    reduceHeapSize(reserved) != 0) __builtin_trap();
 	uint8_t* lo = getHeapLimit();
+#elif defined(__WIIU__)
+	uint8_t* lo = (uint8_t*)MEMAllocFromDefaultHeapEx(budget::WIIU_ARENA_BYTES, 64);
+	if (!lo) __builtin_trap();
+	uint8_t* hi = lo + budget::WIIU_ARENA_BYTES;
 #else
 	uint8_t* lo = s_hostHeap;
 	uint8_t* hi = s_hostHeap + sizeof s_hostHeap;

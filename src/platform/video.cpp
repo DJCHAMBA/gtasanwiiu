@@ -4,6 +4,11 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef __WIIU__
+#include "platform/wiiu/wiiu_platform.h"
+#include "render/gx2/gx2_backend.h"
+#endif
+
 namespace video {
 
 static constexpr u16 DEFAULT_CLEAR = RGB15(10, 14, 22);
@@ -16,6 +21,11 @@ static int s_brightness;
 static int s_appliedBrightness = 17;
 
 void init() {
+#ifdef __WIIU__
+	// Wii U: GX2 + the software DS geometry engine stand in for the DS 3D
+	// hardware (render/gx2); everything below runs unchanged on top of it.
+	if (!gx2be::init()) wiiu::log("video: GX2 init failed");
+#endif
 	powerOn(POWER_ALL);
 	lcdMainOnTop();
 
@@ -69,7 +79,10 @@ static void applyEnv() {
 	glEnable(GL_FOG);
 }
 
-#ifdef GTASADS_DEBUG
+#if defined(GTASADS_DEBUG) && defined(__WIIU__)
+// Wii U: no DS display capture unit; the headless screenshot tests are DS-only.
+void requestCapture(const char* path) { wiiu::log("video: capture %s not available on Wii U", path); }
+#elif defined(GTASADS_DEBUG)
 static char s_capPath[64];
 static int s_capState;   // 0 idle, 1 requested, 2 capturing
 
@@ -106,14 +119,19 @@ void endFrame() {
 		s_appliedBrightness = s_brightness;
 	}
 	applyEnv();   // ~20 scanlines before the engine starts rendering the new frame
-#ifdef GTASADS_DEBUG
+#if defined(GTASADS_DEBUG) && !defined(__WIIU__)
 	if (s_capState) stepCapture();
 #endif
 }
 
 bool textureUploadWindow() {
+#ifdef __WIIU__
+	// Wii U: texture uploads copy to RAM (dstex), never racing a scanout
+	return true;
+#else
 	const u16 vc = REG_VCOUNT;
 	return vc >= 192 && vc < 202;   // the last copy can take ~8 lines (DEBUG, map textures)
+#endif
 }
 
 // z/w of the libnds frustum: (f+n)/(f-n) - 2fn / ((f-n) d); depth = z/w*0x4000 + 0x3FFF

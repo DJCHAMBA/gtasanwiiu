@@ -1,7 +1,8 @@
 #---------------------------------------------------------------------------------
 # gtasads - Nintendo Wii U build (devkitPPC + WUT) -> gtasads_wiiu.rpx / .wuhb
 #
-#   make -f Makefile.wiiu            (PHASE=2: platform layer test program)
+#   make -f Makefile.wiiu            (PHASE=3: the gtasads engine on Wii U)
+#   (the phase 2 test program, confirmed on hardware, is commit 116bd0a)
 #   make -f Makefile.wiiu clean
 #   make -f Makefile.wiiu WERROR=1   (warnings are errors: what CI uses)
 #
@@ -23,11 +24,15 @@ APP_AUTHOR    ?= gtasads port
 
 include $(DEVKITPRO)/wut/share/wut_rules
 
-PHASE    ?= 2
+PHASE    ?= 3
 TARGET   := gtasads_wiiu
 BUILD    := build_wiiu
-# Phase 2: only the Wii U platform layer and its test program.
-SOURCES  := src/platform/wiiu
+# The engine (same sources as the DS build) + the Wii U platform layer and
+# the GX2 renderer. DS-only platform files are replaced by src/platform/wiiu
+# (input, fs, timing); src/platform/video.cpp is shared (GX2 underneath).
+SOURCES  := src src/assets src/audio src/game src/game/hud src/game/menu src/game/text \
+            src/hud src/mem src/platform src/render src/render/gx2 src/platform/wiiu
+DROP     := input.cpp fs.cpp timing.cpp
 DATA     :=
 # src/platform/wiiu/include first: it replaces <nds/ndstypes.h> for the
 # engine headers that are shared with the DS build.
@@ -35,6 +40,9 @@ INCLUDES := src/platform/wiiu/include src
 
 CFLAGS   := -O2 -g -Wall -Wextra -ffunction-sections -fdata-sections $(MACHDEP)
 CFLAGS   += $(INCLUDE) -D__WIIU__ -D__WUT__ -DGTASADS_WIIU -DGTASADS_PHASE=$(PHASE)
+ifeq ($(QUICKTEST),1)
+CFLAGS   += -DGTASADS_QUICKTEST
+endif
 ifeq ($(WERROR),1)
 CFLAGS   += -Werror
 endif
@@ -57,6 +65,7 @@ export DEPSDIR := $(CURDIR)/$(BUILD)
 
 CFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
 CPPFILES := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
+CPPFILES := $(filter-out $(DROP),$(CPPFILES))
 SFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.s)))
 
 export LD := $(CXX)

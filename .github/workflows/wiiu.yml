@@ -9,6 +9,7 @@ on:
     paths:
       - "src/**"
       - "Makefile.wiiu"
+      - "tools/wiiu/**"
       - ".github/workflows/wiiu.yml"
   workflow_dispatch:
 
@@ -31,7 +32,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          make -f Makefile.wiiu WERROR=1 -j"$(nproc)" 2>&1 | tee build_wiiu.log
+          make -k -f Makefile.wiiu WERROR=1 -j"$(nproc)" 2>&1 | tee build_wiiu.log
 
       - name: Check outputs
         run: |

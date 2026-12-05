@@ -46,12 +46,18 @@ void flushList(const u32* list) { DC_FlushRange(list, (list[0] + 1) * 4); }
 void callList(const u32* list) {
 	const u32 count = list[0];
 	if (!count) return;
+#ifdef __WIIU__
+	// Wii U: the same packed words go to the software geometry engine's FIFO
+	// (render/gx2/dsgx) instead of the DS geometry FIFO by DMA.
+	dsgx::callList(list);
+#else
 	// FIFO DMA must not overlap another transfer (libnds glCallList note)
 	while ((DMA_CR(0) & DMA_BUSY) || (DMA_CR(1) & DMA_BUSY) || (DMA_CR(2) & DMA_BUSY) || (DMA_CR(3) & DMA_BUSY));
 	DMA_SRC(0) = (u32)(list + 1);
 	DMA_DEST(0) = 0x4000400;
 	DMA_CR(0) = DMA_FIFO | count;
 	while (DMA_CR(0) & DMA_BUSY);
+#endif
 }
 
 }

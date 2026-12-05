@@ -16,7 +16,51 @@ typedef int64_t s64;
 typedef volatile uint8_t vu8;
 typedef volatile uint16_t vu16;
 typedef volatile uint32_t vu32;
+typedef volatile int8_t vs8;
+typedef volatile int16_t vs16;
 typedef volatile int32_t vs32;
+typedef volatile uint64_t vu64;
+typedef volatile int64_t vs64;
+
+#ifndef RGB15
+#define RGB15(r, g, b) ((u16)((r) | ((g) << 5) | ((b) << 10)))
+#endif
+
+#ifndef BIT
+#define BIT(n) (1u << (n))
+#endif
+
+// Memory placement attributes of the DS (ITCM/DTCM/TWL sections): the Wii U
+// has one flat address space, so they expand to nothing.
+#define ITCM_CODE
+#define ITCM_FUNC(x) x
+#define ITCM_DATA
+#define ITCM_DATA_VAR(x) x
+#define ITCM_BSS
+#define ITCM_BSS_VAR(x) x
+#define DTCM_DATA
+#define DTCM_DATA_VAR(x) x
+#define DTCM_BSS
+#define DTCM_BSS_VAR(x) x
+#define TWL_CODE
+#define TWL_FUNC(x) x
+#define TWL_DATA
+#define TWL_DATA_VAR(x) x
+#define TWL_BSS
+#define TWL_BSS_VAR(x) x
+#define ARM_CODE
+#define THUMB_CODE
+#ifndef PACKED
+#define PACKED __attribute__((packed))
+#endif
+#define LIBNDS_DEPRECATED
+#define LIBNDS_NOINLINE __attribute__((noinline))
+#define LIBNDS_ALWAYS_INLINE __attribute__((always_inline))
+#define LIBNDS_NORETURN __attribute__((noreturn))
+#define LIBNDS_PRINTFLIKE(x, y) __attribute__((format(printf, x, y)))
+#define LIBNDS_NONNULL(...)
+#define COMPILER_MEMORY_BARRIER() __asm__ volatile("" ::: "memory")
+#define WARN_UNUSED_RESULT __attribute__((warn_unused_result))
 
 // Fixed point types of the DS geometry engine, used by the engine's maths.
 typedef int16_t v16;   // 4.12 vertex
