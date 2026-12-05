@@ -208,7 +208,7 @@ Mismo LRU y mismas etiquetas: solo cambian las cifras, que se medirán y ajustar
 | Fase | Contenido | Hecho cuando… |
 |---|---|---|
 | 1 | Análisis + este plan | documento revisado (**este**) |
-| 2 | Capa `platform/wiiu`, `Makefile.wiiu`, toolchain | el `.rpx` compila y arranca: log a SD, entrada y bucle a 60 Hz — **compilado con devkitPPC 16.2.0 + WUT en GitHub Actions, sin advertencias (`-Werror`); `.rpx` y `.wuhb` generados; falta probarlo en la consola** |
+| 2 | Capa `platform/wiiu`, `Makefile.wiiu`, toolchain | el `.rpx` compila y arranca: log a SD, entrada y bucle a 60 Hz — **ARRANQUE CONFIRMADO EN HARDWARE REAL** (ver §8) |
 | 3 | Memoria, `game:` en SD, endianness en el pipeline | los assets `--target wiiu` se abren y validan (cabeceras, TOC) |
 | 4 | Entrada y cámara | registro de estados de botones/sticks correcto; cámara con stick |
 | 5 | Backend GX2 (inmediato + texturas + niebla) | cielo, menú y pantalla de carga visibles |
@@ -233,6 +233,26 @@ bloqueo, sin implementaciones vacías presentadas como hechas.
   pensado para avanzar por fases verificables a lo largo de varias sesiones.
 - **Licencia:** el repositorio no incluye licencia. Para uso personal no hay problema;
   para distribuir el port hay que pedir permiso al autor.
+
+## 8. Pruebas en hardware real
+
+| Fecha | Compilación | Resultado (informado por el usuario en su Wii U con Aroma) |
+|---|---|---|
+| 2026-12-04 | Fase 2, CI run 47442538403 (`gtasads_wiiu.wuhb` sha256 `90a236d3…2605`) | **ARRANQUE CONFIRMADO EN HARDWARE REAL.** Pantalla: 31 fps, «CPU del fotograma» 32 806 µs, fotograma 1492, ZL detectado (8 pulsaciones). |
+
+### Análisis de los 31 fps (fase 2)
+
+- 32 806 µs ≈ dos periodos de 60 Hz (2 × 16 667 = 33 333 µs). La etiqueta «CPU» era
+  incorrecta: medía todo el fotograma, incluidas las llamadas que pueden esperar a la
+  pantalla. Hipótesis principal: `OSScreenFlipBuffersEx` espera la sincronización
+  vertical de cada pantalla y se llamaba dos veces (TV y GamePad) → dos esperas por
+  fotograma. Otras candidatas: borrar ~5,6 MB de búfer con la CPU y vaciar la caché.
+- La compilación siguiente mide cada paso por separado (media y máximo en 1 s) y
+  permite cambiar de modo con R3 para comparar en la consola: sin pausa, pantallas
+  alternas, solo cuando cambia el texto. No se oculta nada: «bucle/s» y las veces que
+  se actualiza cada pantalla se muestran por separado.
+- La solución definitiva es la del juego: GX2 presenta TV y GamePad en un solo
+  `GX2SwapScanBuffers` con una espera de vsync por fotograma (fase 6).
 
 ## 7. Registro de archivos modificados
 

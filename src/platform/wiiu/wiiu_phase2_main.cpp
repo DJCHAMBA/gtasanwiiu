@@ -79,6 +79,22 @@ const char* keyNames(u32 k, char* out, size_t cap) {
 	return out;
 }
 
+// FPS diagnosis (hardware report: 31 fps, 32806 us per frame). Every step of
+// the frame is timed separately and averaged over one second, so the screen
+// shows where the time goes instead of a single number. R3 (click the right
+// stick) cycles the presentation mode to compare them on the console:
+//   0 TV+GamePad every frame, sleep to the next 1/60 s (as tested)
+//   1 TV+GamePad every frame, no sleep (the flips set the pace)
+//   2 one screen per frame, alternating (each screen 30 times/s)
+//   3 redraw + flip only when the text changed (loop still 60/s)
+enum Step { ST_POLL, ST_CLEAR, ST_TEXT, ST_FLUSH, ST_FLIP_TV, ST_FLIP_DRC, ST_WAIT, ST_COUNT };
+const char* const kStepName[ST_COUNT] = { "entrada", "borrar", "texto", "cache", "flip TV", "flip GamePad", "espera" };
+const char* const kModeName[4] = { "TV+GP cada fotograma + espera", "TV+GP sin espera",
+	                                 "pantallas alternas", "solo si cambia el texto" };
+uint32_t s_stepSum[ST_COUNT], s_stepAvg[ST_COUNT], s_stepMax[ST_COUNT], s_stepMaxShown[ST_COUNT];
+
+inline uint32_t tickUs(OSTick a, OSTick b) { return (uint32_t)OSTicksToMicroseconds((uint32_t)(b - a)); }
+
 } // namespace
 
 int main() {
@@ -99,42 +115,110 @@ int main() {
 	ProcUIRegisterCallback(PROCUI_CALLBACK_ACQUIRE, onAcquire, nullptr, 100);
 	ProcUIRegisterCallback(PROCUI_CALLBACK_RELEASE, onRelease, nullptr, 100);
 
-	u32 frames = 0, presses = 0, lastDown = 0;
-	char held[160], down[160];
+	u32 frames = 0, presses = 0, lastDown = 0, mode = 0;
+	u32 shownTv = 0, shownDrc = 0, shownTvPerSec = 0, shownDrcPerSec = 0, statFrames = 0;
+	char held[160], down[160], last[1600] = "";
+	OSTime statStart = OSGetSystemTime();
+	wiiu::log("fps diag: mode %u (%s)", mode, kModeName[mode]);
 	while (WHBProcIsRunning()) {
+		uint32_t st[ST_COUNT] = {};
 		timing::frameStart();
+		OSTick t0 = OSGetTick();
 		input::poll();
 		const input::State& in = input::get();
+		OSTick t1 = OSGetTick();
+		st[ST_POLL] = tickUs(t0, t1);
 		if (in.down) {
 			presses++;
 			lastDown = in.down;
 			wiiu::log("input: down=%s", keyNames(in.down, down, sizeof down));
 		}
+		if (in.down & KEY_STICK_R) {
+			mode = (mode + 1) % 4;
+			last[0] = 0; // redraw at once in mode 3
+			wiiu::log("fps diag: mode %u (%s)", mode, kModeName[mode]);
+		}
 
 		if (s_foreground) {
-			OSScreenClearBufferEx(SCREEN_TV, kBg);
-			OSScreenClearBufferEx(SCREEN_DRC, kBg);
-			put(0, "gtasads Wii U - FASE 2: capa de plataforma");
-			put(1, "------------------------------------------");
-			put(2, "fps %u   fotograma %u   vblanks(60Hz) %u", timing::fps(), frames, timing::vblanks());
-			put(3, "CPU del fotograma: %u us", timing::frameUs());
-			put(5, "Mantenidos: %s", keyNames(in.held, held, sizeof held));
-			put(6, "Ultima pulsacion: %s  (total %u)", keyNames(lastDown, down, sizeof down), presses);
-			put(7, "Stick izq  x %+.2f  y %+.2f", in.leftX, in.leftY);
-			put(8, "Stick der  x %+.2f  y %+.2f", in.rightX, in.rightY);
-			put(9, "Tactil (pantalla DS 256x192): %s %3d,%3d", in.touching ? "SI" : "no", in.touchX, in.touchY);
-			put(10, "Pro Controller: %s", in.proController ? "conectado" : "no");
-			put(12, "Assets: %s", fs::backend());
-			put(13, "Registro: %s", wiiu::kLogPath);
-			put(15, "HOME: salir");
-			DCFlushRange(s_bufTv, s_sizeTv);
-			DCFlushRange(s_bufDrc, s_sizeDrc);
-			OSScreenFlipBuffersEx(SCREEN_TV);
-			OSScreenFlipBuffersEx(SCREEN_DRC);
+			// What would be written this frame (mode 3 compares it with the last one).
+			char text[1600];
+			int n = snprintf(text, sizeof text, "%u|%s|%u|%.2f%.2f%.2f%.2f|%d%d%d|%d|%u", in.held, keyNames(lastDown, down, sizeof down),
+			                 presses, in.leftX, in.leftY, in.rightX, in.rightY, in.touching, in.touchX, in.touchY,
+			                 in.proController, timing::fps());
+			(void)n;
+			bool drawTv = true, drawDrc = true;
+			if (mode == 2) {
+				drawTv = (frames & 1) == 0;
+				drawDrc = !drawTv;
+			} else if (mode == 3) {
+				drawTv = drawDrc = strcmp(text, last) != 0;
+			}
+			if (drawTv || drawDrc) {
+				snprintf(last, sizeof last, "%s", text);
+				t0 = OSGetTick();
+				if (drawTv) OSScreenClearBufferEx(SCREEN_TV, kBg);
+				if (drawDrc) OSScreenClearBufferEx(SCREEN_DRC, kBg);
+				t1 = OSGetTick();
+				st[ST_CLEAR] = tickUs(t0, t1);
+				put(0, "gtasads Wii U - FASE 2: plataforma + diagnostico de fps");
+				put(1, "bucle %u/s  TV %u/s  GamePad %u/s  fotograma %u", timing::fps(), shownTvPerSec, shownDrcPerSec, frames);
+				put(2, "Modo %u: %s  (R3 cambia)", mode, kModeName[mode]);
+				put(3, "Tiempos medios/max por fotograma (us), 1 s:");
+				for (int i = 0; i < ST_COUNT; i++)
+					put(4 + i, "  %-13s %6u  max %6u", kStepName[i], s_stepAvg[i], s_stepMaxShown[i]);
+				put(11, "Mantenidos: %s", keyNames(in.held, held, sizeof held));
+				put(12, "Ultima: %s (total %u)", keyNames(lastDown, down, sizeof down), presses);
+				put(13, "Sticks I %+.2f %+.2f  D %+.2f %+.2f", in.leftX, in.leftY, in.rightX, in.rightY);
+				put(14, "Tactil %s %3d,%3d  Pro: %s", in.touching ? "SI" : "no", in.touchX, in.touchY,
+				    in.proController ? "si" : "no");
+				put(15, "Assets: %s", fs::backend());
+				put(16, "HOME: salir");
+				OSTick t2 = OSGetTick();
+				st[ST_TEXT] = tickUs(t1, t2);
+				if (drawTv) DCFlushRange(s_bufTv, s_sizeTv);
+				if (drawDrc) DCFlushRange(s_bufDrc, s_sizeDrc);
+				OSTick t3 = OSGetTick();
+				st[ST_FLUSH] = tickUs(t2, t3);
+				if (drawTv) {
+					OSScreenFlipBuffersEx(SCREEN_TV);
+					shownTv++;
+				}
+				OSTick t4 = OSGetTick();
+				st[ST_FLIP_TV] = tickUs(t3, t4);
+				if (drawDrc) {
+					OSScreenFlipBuffersEx(SCREEN_DRC);
+					shownDrc++;
+				}
+				st[ST_FLIP_DRC] = tickUs(t4, OSGetTick());
+			}
 		}
 		frames++;
 		timing::frameEnd();
-		timing::waitNextFrame();
+		const OSTick tw = OSGetTick();
+		if (mode != 1) timing::waitNextFrame();
+		st[ST_WAIT] = tickUs(tw, OSGetTick());
+
+		// One-second averages and maxima of every step (what the screen shows).
+		statFrames++;
+		for (int i = 0; i < ST_COUNT; i++) {
+			s_stepSum[i] += st[i];
+			if (st[i] > s_stepMax[i]) s_stepMax[i] = st[i];
+		}
+		const OSTime now = OSGetSystemTime();
+		if (OSTicksToMilliseconds(now - statStart) >= 1000) {
+			for (int i = 0; i < ST_COUNT; i++) {
+				s_stepAvg[i] = s_stepSum[i] / statFrames;
+				s_stepMaxShown[i] = s_stepMax[i];
+				s_stepSum[i] = s_stepMax[i] = 0;
+			}
+			shownTvPerSec = shownTv;
+			shownDrcPerSec = shownDrc;
+			wiiu::log("fps diag mode %u: loop %u/s tv %u/s drc %u/s | poll %u clear %u text %u flush %u flipTV %u flipDRC %u wait %u",
+			          mode, statFrames, shownTv, shownDrc, s_stepAvg[ST_POLL], s_stepAvg[ST_CLEAR], s_stepAvg[ST_TEXT],
+			          s_stepAvg[ST_FLUSH], s_stepAvg[ST_FLIP_TV], s_stepAvg[ST_FLIP_DRC], s_stepAvg[ST_WAIT]);
+			shownTv = shownDrc = statFrames = 0;
+			statStart = now;
+		}
 	}
 
 	wiiu::log("exit after %u frames", frames);
