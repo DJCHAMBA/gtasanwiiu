@@ -526,7 +526,7 @@ bool convertWhole(Ctx& c, const char* path, const char* rel, bool isGxt) {
 		if (!ok) snprintf(err, sizeof err, "%s", w.err);
 	}
 	if (ok) {
-		char tmp[300];
+		char tmp[512];
 		snprintf(tmp, sizeof tmp, "%s.tmp", path);
 		FILE* f = fopen(tmp, "wb");
 		ok = f && fwrite(out, 1, n, f) == n;
@@ -581,7 +581,7 @@ struct Stream {
 };
 
 bool convertStreamed(Ctx& c, const char* path, const char* rel, const char* kind) {
-	char tmp[300];
+	char tmp[512];
 	snprintf(tmp, sizeof tmp, "%s.tmp", path);
 	Stream s;
 	s.in = fopen(path, "rb");
@@ -765,14 +765,15 @@ struct FileList {
 };
 
 void scan(const char* root, const char* sub, FileList& fl) {
-	char dirPath[320];
+	char dirPath[1024];
 	snprintf(dirPath, sizeof dirPath, "%s%s%s", root, *sub ? "/" : "", sub);
 	DIR* d = opendir(dirPath);
 	if (!d) return;
 	while (struct dirent* e = readdir(d)) {
 		if (e->d_name[0] == '.') continue;
-		char rel[160], full[480];
+		char rel[512], full[1024];
 		snprintf(rel, sizeof rel, "%s%s%s", sub, *sub ? "/" : "", e->d_name);
+		if (strlen(rel) >= 160) continue;   // longer than any asset path
 		snprintf(full, sizeof full, "%s/%s", root, rel);
 		struct stat st;
 		if (stat(full, &st) != 0) continue;
@@ -790,7 +791,7 @@ void scan(const char* root, const char* sub, FileList& fl) {
 			fl.size = (uint32_t*)sz;
 			fl.cap = cap;
 		}
-		snprintf(fl.rel[fl.n], 160, "%s", rel);
+		memcpy(fl.rel[fl.n], rel, strlen(rel) + 1);
 		fl.size[fl.n] = (uint32_t)st.st_size;
 		fl.n++;
 	}
@@ -811,7 +812,7 @@ Result convertTree(const char* root, ProgressFn progress, void* user) {
 	for (uint32_t i = 0; i < fl.n; i++) c.p.bytesTotal += fl.size[i];
 	wiiu::log("assetconv: %u archivos, %u MB en %s", (unsigned)fl.n, (unsigned)(c.p.bytesTotal >> 20), root);
 	for (uint32_t i = 0; i < fl.n && !c.stop; i++) {
-		char path[480], kind[8] = "";
+		char path[400], kind[8] = "";
 		snprintf(path, sizeof path, "%s/%s", root, fl.rel[i]);
 		c.p.current = fl.rel[i];
 		c.p.filesDone = i;
