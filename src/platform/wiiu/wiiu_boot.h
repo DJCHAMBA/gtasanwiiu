@@ -39,6 +39,10 @@ const char* assetsText(Assets a);
 // fatalScreen() if GX2 fails. Lines are shown on a 32-column console.
 [[noreturn]] void messageMode(const char* title, const char* const* lines, int count);
 
+// DS-order assets: offers the conversion on the console (A), shows the
+// progress; returns true when the assets are Wii U assets now.
+bool convertScreen();
+
 // Called by main() before the engine boots: log, watchdog, memory report and
 // the asset check (message mode when the game cannot run).
 void preflight();

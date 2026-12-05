@@ -227,20 +227,13 @@ void preflight() {
 	const Assets a = checkAssets(detail, sizeof detail);
 	log("assets: %s (%s)", assetsText(a), detail);
 	if (a == Assets::OK) return;
-	if (a == Assets::DS_BYTE_ORDER) {
-		const char* lines[] = {
-			"Los archivos del juego en la",
-			"SD estan en el formato de",
-			"Nintendo DS. La Wii U necesita",
-			"el formato Wii U:",
-			"",
-			"node tools/assets.mjs build",
-			"  --target wiiu",
-			"",
-			"y copia el resultado a",
-			"sd:/wiiu/apps/gtasads/",
-		};
-		messageMode("Assets sin convertir", lines, (int)(sizeof lines / sizeof *lines));
+	if (a == Assets::DS_BYTE_ORDER || a == Assets::BAD_VERSION) {
+		// also a half-finished earlier conversion: files are detected one by one
+		if (convertScreen()) {
+			const Assets b = checkAssets(detail, sizeof detail);
+			log("assets tras convertir: %s (%s)", assetsText(b), detail);
+			if (b == Assets::OK) return;
+		}
 	}
 	if (a == Assets::MISSING) {
 		const char* lines[] = {
