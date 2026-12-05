@@ -32,7 +32,8 @@ ifeq ($(CUTSKIPTEST),1)
 FLAGS += -DGTASADS_CUTSKIPTEST
 endif
 rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(subst *,%,$2),$d))
-SOURCES := $(call rwildcard,src,*.cpp)
+# Wii U port sources (src/**/wiiu/, src/render/gx2/) belong to Makefile.wiiu only
+SOURCES := $(foreach f,$(call rwildcard,src,*.cpp),$(if $(findstring /wiiu/,$f)$(findstring /gx2/,$f),,$f))
 OBJECTS := $(patsubst %.cpp,$(OUT)/%.o,$(SOURCES))
 NITRO_FILES := $(if $(filter rom,$(STORAGE)),$(call rwildcard,nitrofs,*))
 ELF := $(OUT)/gtasads.elf

@@ -6,6 +6,8 @@
 
 #include <nds.h>
 
+#include "platform/wiiu/wiiu_boot.h"
+
 #include <coreinit/thread.h>
 #include <coreinit/time.h>
 
@@ -24,6 +26,7 @@ void init() {
 }
 
 void frameStart() {
+	wiiu::stage("bucle: logica del juego");
 	s_frameStartTime = OSGetSystemTime();
 	s_section[SEC_PLAYER] = s_section[SEC_AUDIO] = 0;
 }

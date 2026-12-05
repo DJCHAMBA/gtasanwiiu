@@ -1,0 +1,27 @@
+# Checks that the original Nintendo DS build still compiles on the wiiu-port
+# branch (the Wii U port must not break it). Code only: ASSETS=0.
+name: DS (BlocksDS)
+
+on:
+  push:
+    branches: [wiiu-port]
+    paths:
+      - "src/**"
+      - "Makefile"
+      - "Makefile.blocksds"
+      - ".github/workflows/ds.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: skylyrac/blocksds:slim-v1.24.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build DS ROM (SD variant, no assets)
+        shell: bash
+        run: |
+          set -o pipefail
+          export BLOCKSDS=${BLOCKSDS:-/opt/blocksds/core}
+          make -f Makefile.blocksds ASSETS=0 STORAGE=sd -j"$(nproc)" build-sd-ds 2>&1 | tee build_ds.log
+          ls -la build/*.nds

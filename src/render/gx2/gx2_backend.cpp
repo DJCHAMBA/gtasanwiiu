@@ -6,6 +6,10 @@
 #include <coreinit/memdefaultheap.h>
 #include <coreinit/time.h>
 #include <gx2/clear.h>
+#include <gx2/display.h>
+#include <gx2/event.h>
+#include <gx2/state.h>
+#include <gx2/swap.h>
 #include <gx2/draw.h>
 #include <gx2/enum.h>
 #include <gx2/mem.h>
@@ -17,6 +21,8 @@
 #include <gx2/utils.h>
 #include <whb/gfx.h>
 
+#include "platform/wiiu/wiiu_boot.h"
+#include "platform/wiiu/wiiu_platform.h"
 #include "render/gx2/dsgx.h"
 #include "render/gx2/dstex.h"
 #include "render/gx2/shaders/dsgx_gsh.h"
@@ -45,6 +51,9 @@ int s_bright[2];               // main, sub
 SubScreenFn s_subFn;
 uint32_t s_presentUs;
 uint32_t s_tvW = 1280, s_tvH = 720, s_drcW = 854, s_drcH = 480;
+bool s_whbUp;          // WHBGfxInit succeeded (shutdown needed)
+bool s_subOnTv;        // message mode: the sub screen is also shown on the TV
+uint32_t s_presented;  // frames presented
 
 bool makeTexture(GX2Texture& t, uint32_t w, uint32_t h) {
 	memset(&t, 0, sizeof t);
@@ -222,7 +231,7 @@ void bindShaders() {
 	GX2SetVertexShader(s_group.vertexShader);
 	GX2SetPixelShader(s_group.pixelShader);
 	GX2SetCullOnlyControl(GX2_FRONT_FACE_CCW, FALSE, FALSE);   // the DS culling ran in dsgx
-	GX2SetRasterizerClipControlEx(TRUE, TRUE, FALSE);           // OpenGL-style clip z (DS projection)
+	GX2SetRasterizerClipControl(TRUE, TRUE);                    // rasterizer on, z clipping on
 }
 
 void setFog(const float rgba[4]) { GX2SetPixelUniformReg(0, 4, rgba); }
@@ -319,14 +328,52 @@ void updateSubTexture() {
 
 }   // namespace
 
+static const char* s_error = "";
+const char* lastError() { return s_error; }
+
+static bool failInit(const char* why) {
+	s_error = why;
+	wiiu::log("gx2: ERROR en el arranque: %s", why);
+	return false;
+}
+
 bool init() {
 	if (s_ready) return true;
-	if (!WHBGfxInit()) return false;
-	if (!WHBGfxLoadGFDShaderGroup(&s_group, 0, k_dsgxGsh)) return false;
-	WHBGfxInitShaderAttribute(&s_group, "aPosition", 0, 0, GX2_ATTRIB_FORMAT_FLOAT_32_32_32_32);
-	WHBGfxInitShaderAttribute(&s_group, "aColour", 0, 16, GX2_ATTRIB_FORMAT_FLOAT_32_32_32_32);
-	WHBGfxInitShaderAttribute(&s_group, "aTexFog", 0, 32, GX2_ATTRIB_FORMAT_FLOAT_32_32_32_32);
-	if (!WHBGfxInitFetchShader(&s_group)) return false;
+	const OSTime t0 = OSGetSystemTime();
+	wiiu::stage("gx2: WHBGfxInit");
+	wiiu::log("gx2: inicio (WHBGfxInit)");
+	if (!WHBGfxInit()) return failInit("WHBGfxInit fallo (GX2, buffers de TV/GamePad)");
+	s_whbUp = true;
+	{
+		GX2ColorBuffer* tv = WHBGfxGetTVColourBuffer();
+		GX2ColorBuffer* drc = WHBGfxGetDRCColourBuffer();
+		wiiu::log("gx2: TV %ux%u, GamePad %ux%u, formato %u", (unsigned)tv->surface.width,
+		          (unsigned)tv->surface.height, (unsigned)drc->surface.width, (unsigned)drc->surface.height,
+		          (unsigned)tv->surface.format);
+	}
+	wiiu::stage("gx2: shaders");
+	if (!WHBGfxLoadGFDShaderGroup(&s_group, 0, k_dsgxGsh)) return failInit("no se pudo cargar el shader dsgx.gsh");
+	wiiu::log("gx2: shader cargado (VS %u bytes, PS %u bytes)", (unsigned)s_group.vertexShader->size,
+	          (unsigned)s_group.pixelShader->size);
+	{
+		// a shader without semantics / interpolants makes the GPU draw
+		// nothing (or hang): refuse it with a clear error instead
+		const GX2VertexShader* vs = s_group.vertexShader;
+		const GX2PixelShader* ps = s_group.pixelShader;
+		wiiu::log("gx2: VS salidas %u semanticas %u atributos %u | PS entradas %u uniformes %u samplers %u",
+		          (unsigned)vs->regs.num_spi_vs_out_id, (unsigned)vs->regs.num_sq_vtx_semantic,
+		          (unsigned)vs->attribVarCount, (unsigned)ps->regs.num_spi_ps_input_cntl,
+		          (unsigned)ps->uniformVarCount, (unsigned)ps->samplerVarCount);
+		if (vs->regs.num_spi_vs_out_id == 0 || vs->regs.num_sq_vtx_semantic != 3 || vs->attribVarCount != 3 ||
+		    ps->regs.num_spi_ps_input_cntl != 2 || ps->samplerVarCount != 1)
+			return failInit("shader dsgx.gsh incompleto (registros sin configurar)");
+	}
+	if (!WHBGfxInitShaderAttribute(&s_group, "aPosition", 0, 0, GX2_ATTRIB_FORMAT_FLOAT_32_32_32_32) ||
+	    !WHBGfxInitShaderAttribute(&s_group, "aColour", 0, 16, GX2_ATTRIB_FORMAT_FLOAT_32_32_32_32) ||
+	    !WHBGfxInitShaderAttribute(&s_group, "aTexFog", 0, 32, GX2_ATTRIB_FORMAT_FLOAT_32_32_32_32))
+		return failInit("atributos del shader no encontrados");
+	if (!WHBGfxInitFetchShader(&s_group)) return failInit("fetch shader");
+	wiiu::stage("gx2: texturas base");
 
 	static const GX2TexClampMode k_mode[3] = { GX2_TEX_CLAMP_MODE_CLAMP, GX2_TEX_CLAMP_MODE_WRAP,
 	                                           GX2_TEX_CLAMP_MODE_MIRROR };
@@ -336,11 +383,11 @@ bool init() {
 			GX2InitSampler(&s_samplers[s][t], GX2_TEX_CLAMP_MODE_CLAMP, GX2_TEX_XY_FILTER_MODE_POINT);
 			GX2InitSamplerClamping(&s_samplers[s][t], k_mode[s], k_mode[t], GX2_TEX_CLAMP_MODE_CLAMP);
 		}
-	if (!makeTexture(s_white, 8, 8) || !makeTexture(s_subTex, 256, 192)) return false;
+	if (!makeTexture(s_white, 8, 8) || !makeTexture(s_subTex, 256, 192)) return failInit("sin memoria para texturas base");
 	memset(s_white.surface.image, 0xFF, s_white.surface.imageSize);
 	GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, s_white.surface.image, s_white.surface.imageSize);
 	s_aux = (dsgx::Vertex*)memalign(GX2_VERTEX_BUFFER_ALIGNMENT, 64 * sizeof(dsgx::Vertex));
-	if (!s_aux) return false;
+	if (!s_aux) return failInit("sin memoria para vertices auxiliares");
 
 	GX2ColorBuffer* tv = WHBGfxGetTVColourBuffer();
 	GX2ColorBuffer* drc = WHBGfxGetDRCColourBuffer();
@@ -352,18 +399,44 @@ bool init() {
 	dsgx::setFrameSink(sinkFrame);
 	dstex::setReleaseHook(releaseTex);
 	s_ready = true;
+	wiiu::log("gx2: listo en %u ms", (unsigned)OSTicksToMilliseconds(OSGetSystemTime() - t0));
+	wiiu::logMemory("tras GX2");
 	return true;
 }
 
+// GPU or GX2 failure: GX2 is torn down so the OSScreen message can be shown.
+[[noreturn]] void fail(const char* why) {
+	wiiu::log("gx2: FALLO: %s (fotogramas presentados: %u)", why, (unsigned)s_presented);
+	if (s_whbUp) {
+		GX2ResetGPU(0);
+		s_ready = false;
+		dsgx::setFrameSink(nullptr);
+		WHBGfxShutdown();
+		s_whbUp = false;
+	}
+	const char* lines[] = {
+		why,
+		"El renderizador GX2 no pudo continuar. Envia el archivo de registro",
+		"para diagnosticarlo.",
+	};
+	wiiu::fatalScreen("Error grafico (GX2)", lines, 3);
+}
+
+void setSubOnTv(bool on) { s_subOnTv = on; }
+
 void shutdown() {
-	if (!s_ready) return;
+	if (!s_whbUp) return;
 	dsgx::setFrameSink(nullptr);
-	WHBGfxFreeShaderGroup(&s_group);
-	freeTexture(s_white);
-	freeTexture(s_subTex);
-	free(s_aux);
+	if (s_ready) {
+		WHBGfxFreeShaderGroup(&s_group);
+		freeTexture(s_white);
+		freeTexture(s_subTex);
+		free(s_aux);
+	}
 	WHBGfxShutdown();
 	s_ready = false;
+	s_whbUp = false;
+	wiiu::log("gx2: cerrado tras %u fotogramas", (unsigned)s_presented);
 }
 
 void setBrightness(int screenMask, int level) {
@@ -379,8 +452,13 @@ uint32_t lastPresentUs() { return s_presentUs; }
 void present() {
 	if (!s_ready) return;
 	const OSTime t0 = OSGetSystemTime();
+	const bool trace = s_presented < 3;   // the first frames are logged step by step
+	if (trace) wiiu::log("gx2: fotograma %u: inicio", (unsigned)s_presented);
+	wiiu::stage("present: textura del GamePad");
 	updateSubTexture();
+	wiiu::stage("present: esperar intercambio anterior");
 	WHBGfxBeginRender();
+	wiiu::stage("present: dibujar TV");
 
 	// --- TV: the DS main 3D screen -------------------------------------------
 	WHBGfxBeginRenderTV();
@@ -411,6 +489,13 @@ void present() {
 		drawBatches(f.opaque, f.numOpaque, f.opaqueVerts, f.numOpaqueVerts, false, f, ox, oy, fw, fh);
 		drawBatches(f.translucent, f.numTranslucent, f.transVerts, f.numTransVerts, true, f, ox, oy, fw, fh);
 	}
+	if (s_subOnTv) {   // message mode: the GamePad picture on the TV too
+		GX2SetViewport(ox, oy, fw, fh, 0.0f, 1.0f);
+		quad(s_aux + aux, -1, -1, 1, 1, 1, 1, 1, 1, 0.0f, 1.0f, 1.0f, 0.0f);
+		GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, s_aux, 64 * STRIDE);
+		drawOverlayQuads(aux, 6, &s_subTex, false);
+		aux += 6;
+	}
 	{
 		GX2SetViewport(ox, oy, fw, fh, 0.0f, 1.0f);
 		const int n = brightnessQuad(s_aux + aux, s_bright[0], -1, -1, 1, 1);
@@ -421,6 +506,9 @@ void present() {
 		}
 	}
 	WHBGfxFinishRenderTV();
+	if (trace) wiiu::log("gx2: fotograma %u: TV enviada (%u lotes opacos, %u translucidos)", (unsigned)s_presented,
+	                     (unsigned)(s_haveFrame ? f.numOpaque : 0), (unsigned)(s_haveFrame ? f.numTranslucent : 0));
+	wiiu::stage("present: dibujar GamePad");
 
 	// --- GamePad: the DS sub screen ---------------------------------------------
 	WHBGfxBeginRenderDRC();
@@ -440,8 +528,19 @@ void present() {
 	if (n > 6) drawOverlayQuads(aux + 6, n - 6, &s_white, true);
 	WHBGfxFinishRenderDRC();
 
-	WHBGfxFinishRender();
+	// WHBGfxFinishRender without hiding a GPU hang: GX2DrawDone returns
+	// FALSE when the GPU did not finish (timeout)
+	wiiu::stage("present: intercambio + esperar GPU");
+	GX2SwapScanBuffers();
+	GX2Flush();
+	if (!GX2DrawDone()) fail("la GPU no termino el fotograma (GX2DrawDone: tiempo agotado)");
+	GX2SetTVEnable(TRUE);
+	GX2SetDRCEnable(TRUE);
 	s_presentUs = (uint32_t)OSTicksToMicroseconds(OSGetSystemTime() - t0);
+	if (trace) wiiu::log("gx2: fotograma %u presentado en %u us", (unsigned)s_presented, (unsigned)s_presentUs);
+	s_presented++;
+	wiiu::heartbeat();
+	wiiu::stage("bucle del juego");
 }
 
 }

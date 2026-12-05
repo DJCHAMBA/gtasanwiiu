@@ -30,6 +30,7 @@
 #include <sndcore2/core.h>
 #include <whb/proc.h>
 
+#include "platform/wiiu/wiiu_boot.h"
 #include "platform/wiiu/wiiu_platform.h"
 #include "render/gx2/gx2_backend.h"
 #endif
@@ -90,6 +91,7 @@ int main() {
 	wiiu::logInit();
 	wiiu::log("gtasads Wii U: engine build");
 	input::init();
+	wiiu::preflight();   // watchdog, memory, asset check (message screen if the game cannot run)
 #endif
 	defaultExceptionHandler();
 	boot();

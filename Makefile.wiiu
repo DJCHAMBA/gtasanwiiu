@@ -31,7 +31,8 @@ BUILD    := build_wiiu
 # the GX2 renderer. DS-only platform files are replaced by src/platform/wiiu
 # (input, fs, timing); src/platform/video.cpp is shared (GX2 underneath).
 SOURCES  := src src/assets src/audio src/game src/game/hud src/game/menu src/game/text \
-            src/hud src/mem src/platform src/render src/render/gx2 src/platform/wiiu
+            src/hud src/mem src/platform src/render src/render/gx2 src/platform/wiiu \
+            src/input/wiiu src/audio/wiiu src/filesystem/wiiu
 DROP     := input.cpp fs.cpp timing.cpp
 DATA     :=
 # src/platform/wiiu/include first: it replaces <nds/ndstypes.h> for the

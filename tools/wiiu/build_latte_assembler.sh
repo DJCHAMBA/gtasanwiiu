@@ -10,6 +10,12 @@ cd "$W/decaf-emu"
 for m in excmd cpp-peglib fmt glslang spdlog gsl-lite addrlib cnl; do
 	git submodule update --init --depth 1 "libraries/$m"
 done
+# decaf-emu bug: the parser gets comment tokens without the leading ';', so
+# its regex never matched and every '; $REGISTER = value' line of a shader
+# was silently ignored (shaders without inputs/outputs: black screen on the
+# console). Make the ';' optional.
+sed -i 's/";\[\[:space:\]\]\*\\\\\$/";?[[:space:]]*\\\\$/' tools/latte-assembler/src/gfd.cpp
+grep -q '";?\[\[:space:\]\]' tools/latte-assembler/src/gfd.cpp || { echo "regex patch failed"; exit 1; }
 cd "$W"
 sed "s|^set(D .*)|set(D $W/decaf-emu)|" "$HERE/latte-assembler.CMakeLists.txt" > CMakeLists.txt
 cmake -S . -B b -DCMAKE_BUILD_TYPE=Release

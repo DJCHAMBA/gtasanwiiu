@@ -5,6 +5,7 @@
 #include <string.h>
 
 #ifdef __WIIU__
+#include "platform/wiiu/wiiu_boot.h"
 #include "platform/wiiu/wiiu_platform.h"
 #include "render/gx2/gx2_backend.h"
 #endif
@@ -24,7 +25,7 @@ void init() {
 #ifdef __WIIU__
 	// Wii U: GX2 + the software DS geometry engine stand in for the DS 3D
 	// hardware (render/gx2); everything below runs unchanged on top of it.
-	if (!gx2be::init()) wiiu::log("video: GX2 init failed");
+	if (!gx2be::init()) gx2be::fail(gx2be::lastError());
 #endif
 	powerOn(POWER_ALL);
 	lcdMainOnTop();
@@ -52,6 +53,9 @@ void init() {
 }
 
 void beginFrame() {
+#ifdef __WIIU__
+	wiiu::stage("bucle: dibujo 3D");
+#endif
 	glLoadIdentity();
 	s_fogOn = false;
 	s_clear = DEFAULT_CLEAR;
@@ -112,6 +116,9 @@ static void stepCapture() {
 #endif
 
 void endFrame() {
+#ifdef __WIIU__
+	wiiu::stage("bucle: fin de fotograma");
+#endif
 	glFlush(s_manualSort ? GL_TRANS_MANUALSORT : 0);
 	swiWaitForVBlank();
 	if (s_appliedBrightness != s_brightness) {

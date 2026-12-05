@@ -35,6 +35,13 @@ static int gameOpen(struct _reent* r, void* fileStruct, const char* path, int fl
 	char real[256];
 	resolve(path, real, sizeof real);
 	const int fd = open(real, O_RDONLY);
+	// the first opens are logged: a hang while loading shows its last file
+	static unsigned s_opens;
+	if (s_opens < 400) {
+		s_opens++;
+		wiiu::log("fs: abrir %s -> %s", path, fd < 0 ? "NO EXISTE" : "ok");
+		if (s_opens == 400) wiiu::log("fs: (no se registran mas aperturas)");
+	}
 	if (fd < 0) {
 		r->_errno = errno;
 		return -1;

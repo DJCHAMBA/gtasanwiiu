@@ -29,6 +29,13 @@ void setBrightness(int screenMask, int level);
 typedef const uint16_t* (*SubScreenFn)(bool* changed);
 void setSubScreenSource(SubScreenFn fn);
 
+// Message mode (asset problems): the GamePad picture is also shown on the TV.
+void setSubOnTv(bool on);
+// Why init() failed.
+const char* lastError();
+// Tears GX2 down and shows the OSScreen error screen (never returns).
+[[noreturn]] void fail(const char* why);
+
 // GPU time of the last presented frame (microseconds), for honest FPS logs.
 uint32_t lastPresentUs();
 

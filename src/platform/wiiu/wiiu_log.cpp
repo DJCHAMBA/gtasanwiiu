@@ -3,6 +3,7 @@
 #include "platform/wiiu/wiiu_platform.h"
 
 #include <coreinit/debug.h>
+#include <coreinit/mutex.h>
 #include <coreinit/time.h>
 #include <stdio.h>
 #include <sys/stat.h>
@@ -10,8 +11,10 @@
 namespace wiiu {
 
 static FILE* s_log;
+static OSMutex s_mutex;   // the watchdog thread logs too
 
 void logInit() {
+	OSInitMutex(&s_mutex);
 	mkdir("fs:/vol/external01/wiiu", 0777);
 	mkdir("fs:/vol/external01/wiiu/apps", 0777);
 	mkdir(kGameRoot, 0777);
@@ -27,10 +30,12 @@ void log(const char* fmt, ...) {
 	va_end(ap);
 	const double t = (double)OSTicksToMicroseconds(OSGetSystemTime()) / 1e6;
 	OSReport("gtasads [%9.3f] %s\n", t, line);
+	OSLockMutex(&s_mutex);
 	if (s_log) {
 		fprintf(s_log, "[%9.3f] %s\n", t, line);
 		fflush(s_log);
 	}
+	OSUnlockMutex(&s_mutex);
 }
 
 void logShutdown() {
