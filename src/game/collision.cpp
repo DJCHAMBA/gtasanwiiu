@@ -399,7 +399,7 @@ static bool sphereCore(int32_t w[3], int32_t rc, bool walls, uint8_t* surface) {
 				push(nd, 4096, rc - s);
 				return;
 			}
-			int32_t best[3], e[3];
+			int32_t best[3] = { 0, 0, 0 }, e[3];   // set by the k loop (bd starts at INT64_MAX)
 			int64_t bd = INT64_MAX;
 			for (int k = 0; k < 3; k++) {
 				closestOnSegment(tri[k], tri[k == 2 ? 0 : k + 1], C, e);

@@ -39,7 +39,10 @@ static inline uint32_t dsmath_isqrt64(uint64_t a) {
 
 static inline int32_t divf32(int32_t num, int32_t den) { return (int32_t)dsmath_div64((int64_t)num << 12, den); }
 static inline int32_t mulf32(int32_t a, int32_t b) { return (int32_t)(((int64_t)a * b) >> 12); }
-static inline uint32_t sqrtf32(uint32_t a) { return dsmath_isqrt64((uint64_t)a << 12); }
+// sqrtf32 is also a GCC builtin (_Float32 sqrt) in C: the libnds name maps
+// to dsmath_sqrtf32 so C files (nds_trig.c) compile too.
+static inline uint32_t dsmath_sqrtf32(uint32_t a) { return dsmath_isqrt64((uint64_t)a << 12); }
+#define sqrtf32 dsmath_sqrtf32
 static inline int32_t div32(int32_t num, int32_t den) { return (int32_t)dsmath_div64(num, den); }
 static inline int32_t mod32(int32_t num, int32_t den) { return (int32_t)dsmath_mod64(num, den); }
 static inline int32_t div64(int64_t num, int32_t den) { return (int32_t)dsmath_div64(num, den); }

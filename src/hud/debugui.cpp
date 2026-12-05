@@ -248,13 +248,14 @@ static void pagePerf() {
 	s_histPos = (s_histPos + 1) % COLS;
 	char b[24];
 	bar(b, 16, cpu, frame);
-	line(1, "fps \x1b[33m%2lu\x1b[39m cpu %5lu us %3lu%%", timing::fps(), cpu, cpu * 100 / frame);
+	line(1, "fps \x1b[33m%2lu\x1b[39m cpu %5lu us %3lu%%", (unsigned long)timing::fps(), (unsigned long)cpu,
+	     (unsigned long)(cpu * 100 / frame));
 	line(2, "     [%s]", b);
 	static const char* const k_sec[] = { "3d ", "sim", "hud" };
 	for (int s = 0; s <= timing::SEC_HUD; s++) {
 		const u32 us = timing::sectionUs((timing::Section)s);
 		bar(b, 16, us, frame);
-		line(3 + s, "%s %5lu [%s]", k_sec[s], us, b);
+		line(3 + s, "%s %5lu [%s]", k_sec[s], (unsigned long)us, b);
 	}
 	// cpu history, one column per refresh (height = share of a 60 Hz frame)
 	static const char k_lv[] = " .:-=+*#%";
@@ -268,7 +269,7 @@ static void pagePerf() {
 		h[i] = k_lv[k > 8 ? 8 : k];
 	}
 	h[COLS] = 0;
-	line(6, "hist min %5lu max %5lu us", mn, mx);
+	line(6, "hist min %5lu max %5lu us", (unsigned long)mn, (unsigned long)mx);
 	line(7, "%s", h);
 	line(8, "polys %4d/2048 verts %4d/6144", renderer::polyCount(), renderer::vertCount());
 	line(9, "cj verts %d  clip %.14s", cj::vertCount(), cj::animName());
@@ -279,7 +280,7 @@ static void pagePerf() {
 	player::locoDebug(loco, sizeof loco);
 	line(12, "%s", loco);
 	line(13, "sim x%d.%02d %s  vbl %lu", dbg::opts.simSpeedQ / 4, dbg::opts.simSpeedQ % 4 * 25,
-	     dbg::opts.fixedStep ? "fixed" : "frame", timing::vblanks());
+	     dbg::opts.fixedStep ? "fixed" : "frame", (unsigned long)timing::vblanks());
 	line(14, "radar rng %3d tiles %2d", (int)radar::range(), radar::tilesCached());
 	const world::Stats& w = world::stats();
 	line(15, "map %3u/%3u cull f%3u b%3u", w.drawn, w.candidates, w.culledFrustum, w.culledBudget);
